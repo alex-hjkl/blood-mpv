@@ -172,23 +172,69 @@ redirects and nested playlists. Avoid logging properties containing signed URLs.
 ## Development
 
 ```sh
+export BLOOD_NO_VERDICT_CACHE=1
 blood check && blood lint
-BLOOD_NO_VERDICT_CACHE=1 blood test --timeout 30
-blood test --release
-blood test --asan
-blood test --ubsan
+blood test --timeout 30
+blood test --release --skip-tag fuzz --timeout 30
+blood test --tag fuzz --fuzz 500
 sh tests/wakeup.sh
 python3 tests/stream.py
+python3 tests/gapless.py
 sh tests/package.sh
 ```
 
-Tests use real libmpv with the null audio output. The fixture is 0.6 seconds
-of generated mono PCM silence with UTF-8 tags. The HTTP test verifies authenticated loopback playback.
-The wakeup test uses POSIX poll and pkg-config. A rendering test checks
-pixel values from a custom in-memory video source. The package test creates a temporary Git repository,
-installs it in a fresh consumer and checks compiler rejection of ownership
-and FFI misuse. These checks cover transitions and configuration, not
-sample-level continuity at a physical audio device.
+The default run includes native tests against libmpv and a VM property test.
+Blood 0.0.24 requires VM execution for tests taking a mutable `std.Tape`.
+Exclude the `fuzz` tag when selecting a native instrumentation mode.
+
+```sh
+for mode in --asan --ubsan --tsan --guard --guard=underflow; do
+    blood test "$mode" --skip-tag fuzz --timeout 30 || exit 1
+done
+sh tests/wakeup.sh -fsanitize=address,undefined
+sh tests/wakeup.sh -fsanitize=thread
+```
+
+The POSIX harness requires pkg-config and a C compiler. It exercises the
+bridge with simultaneous readers, a saturated wakeup pipe and teardown.
+Sanitizers instrument the test build. A prebuilt libmpv and its dependencies
+retain their original build settings. The cancellation and byte-array tests
+use local POSIX utilities and skip Windows.
+
+### Reproduce a failure or run a longer campaign
+
+```sh
+export BLOOD_TEST_TIMEOUT_MS=120000
+blood test --tag model --seeds 64
+blood test --tag stress --seeds 128
+blood test --tag fuzz --fuzz 30s
+blood run examples.measure.main --release
+```
+
+Use `--seed N` for one model or stress case, or pass the reported token to
+`blood test --replay TOKEN`. The nightly and manual workflows run the longer
+campaign on both macOS and Linux.
+
+- The playlist model compares the ordered IDs and current index after each
+  edit. It holds the active item paused to prevent EOF during a sequence.
+- Each stress case checks 64 replies for duplicates, missing tokens and
+  incorrect types, then closes the player with an outstanding load and reads.
+- The VM fuzzer generates header names, delimiters and bearer credentials.
+  It does not call native code.
+- The loopback server requires authentication and exercises byte ranges,
+  a same-origin redirect, a missing resource and closing a stalled connection.
+- The PCM test joins two generated stereo WAVs and compares every sample
+  with the original ramp. It measures the PCM output of compatible tracks.
+  Physical device timing, network jitter and codec padding remain separate.
+- The package test installs a temporary Git snapshot in a fresh consumer,
+  compiles the README example and checks compiler rejection of ownership
+  and FFI misuse.
+
+The measurement program uses `std.perf` because `blood bench` entry points
+cannot require `mpv.Native`. It reports three batches on the paused fixture.
+Compare timings on the same machine. Allocation counters cover the current
+Blood thread only. A regression test requires zero Blood heap allocations
+for warmed-up polling and position reads.
 
 For native semantics see the [client header](https://github.com/mpv-player/mpv/blob/v0.42.0/include/mpv/client.h),
 [commands and properties](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/input.rst),
