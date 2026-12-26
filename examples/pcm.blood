@@ -1,0 +1,39 @@
+namespace examples.pcm
+
+/// Render two compatible tracks to one raw stereo s16 stream.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { mpv.Error } {
+    provide { mpv.Native } {
+        let .Some(output) = std.sys.Env.arg(0) else { return 2 }
+        let .Some(first) = std.sys.Env.arg(1) else { return 2 }
+        let .Some(second) = std.sys.Env.arg(2) else { return 2 }
+        let player = mpv.Player.open(mpv.Config {
+            paused: true,
+            audio_output: .Some("pcm"),
+            options: [
+                ("ao-pcm-file", output),
+                ("ao-pcm-waveheader", "no"),
+                ("audio-format", "s16"),
+                ("audio-channels", "stereo"),
+            ],
+        })?
+        defer mpv.Player.close(move player)
+        player.load(first)?
+        player.append(second)?
+        let last = player.entry_id(1)?
+        player.set_paused(false)?
+        loop {
+            let .Some(event) = player.wait(1000) else { continue }
+            match event {
+                .EndFile { id, reason: .Eof } => {
+                    if id == last { return 0 }
+                },
+                .EndFile { reason, .. } => {
+                    std.sys.Stdio.eprintln("$reason")
+                    return 1
+                },
+                .Shutdown | .QueueOverflow => return 1,
+                _ => {},
+            }
+        }
+    }
+}
