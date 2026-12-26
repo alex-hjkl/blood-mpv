@@ -31,6 +31,13 @@ test "embedded software rendering from a custom seekable stream" {
             }
         }
         assert rendered
+        let buffer = Vec.filled(4098, 0xdecafbadu32)
+        for (w, h) in [(1u32, 1u32), (63, 24), (32, 64), (64, 64)] {
+            let end = (w * h).to_u64() + 1
+            p.render(w, h, mut buffer[1..end])?
+            assert buffer[0] == 0xdecafbadu32
+            assert buffer[end] == 0xdecafbadu32
+        }
         assert p.tracks()? is .Some(.Array(_))
     }
 }
@@ -44,5 +51,15 @@ test "audio device list and invalid command inputs" {
         assert (try p.command_async(0, ["loadfile", "bad\0path"])) is .Err(.InvalidArgument(_))
         assert (try p.set_property("pause", "yes\0no")) is .Err(.InvalidArgument(_))
         assert !p.frame_pending()
+    }
+}
+
+test "renderer rejects zero and overflowing dimensions" {
+    provide { Native } {
+        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        defer Player.close(move p)
+        let buffer = [0u32]
+        assert (try p.render(0, 1, mut buffer)) is .Err(_)
+        assert (try p.render(std.u32.MAX, std.u32.MAX, mut buffer)) is .Err(_)
     }
 }

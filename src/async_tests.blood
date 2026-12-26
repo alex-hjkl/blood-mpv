@@ -45,7 +45,6 @@ test "async commands, properties, errors and logs" {
         }
         assert seen == 31
         assert p.volume()? == 25.0
-        p.abort_command(3)
     }
 }
 
@@ -63,5 +62,71 @@ test "structured command result and observed snapshot" {
             }
         }
         assert false
+    }
+}
+
+// mpv only aborts commands that opt in. A long-running subprocess exposes
+// an explicit killed_by_us result, unlike commands such as loadfile.
+@timeout(ms: 8000)
+test "abort an outstanding command and retain its reply" {
+    if std.os.target_os() == 2u8 { return }
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.command_async(71, ["subprocess", "/bin/sleep,20", "no"])?
+        for _ in 0..50 {
+            p.abort_command(71)
+            if p.wait(100) is .Some(.Reply { token: 71, result }) {
+                let value = result?
+                assert value.field("killed_by_us") is .Some(.Flag(true))
+                return
+            }
+        }
+        assert false
+    }
+}
+
+@tag("stress")
+test "burst replies are unique and teardown tolerates pending work" (seed: u64) {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let _ = p.wakeup_handle()?
+        let count = 64u64
+        let seen = Vec.filled(count, false)
+        for i in 0..count {
+            p.get_async(i, if i % 2 == 0 { "pause" } else { "playlist-count" })?
+        }
+        let received = 0u64
+        for _ in 0..256 {
+            if p.wait(25) is .Some(.Reply { token, result }) {
+                assert token < count
+                assert !seen[token]
+                if token % 2 == 0 {
+                    assert result is .Ok(.Flag(true))
+                } else {
+                    assert result is .Ok(.Integer(0))
+                }
+                seen[token] = true
+                received += 1
+                if received == count { break }
+            }
+        }
+        assert received == count
+        p.acknowledge_wakeup()
+        // Vary how far the loader gets before destruction. Leave replies queued.
+        p.command_async(100, ["loadfile", TRACK, "replace"])?
+        for i in 0..(1 + seed % 64) { p.get_async(101 + i, "track-list")? }
+    }
+}
+
+test "owned byte arrays survive native result release" {
+    if std.os.target_os() == 2u8 { return }
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let result = p.command_result(["subprocess", "/usr/bin/printf,abc", "no", "1024", "yes"])?
+        let .Some(.Bytes(bytes)) = result.field("stdout") else { assert false; return }
+        assert bytes == [97u8, 98u8, 99u8]
     }
 }

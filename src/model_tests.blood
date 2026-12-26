@@ -1,0 +1,57 @@
+namespace mpv
+
+// Pin the playing item at index zero. Clear keeps this item, and pause prevents EOF.
+@tag("model")
+test "queue edits preserve identity and order" (seed: u64) {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let random = std.tape.fresh(seed)
+        p.load(TRACK)?
+        await_restart(mut p)?
+        let first = p.entry_id(0)?
+        let ids: Vec<i64> = [first]
+        for _ in 0..48 {
+            let count = ids.len()
+            let action = random.pick(10)
+            if count == 1 || (action < 5 && count < 12) {
+                p.append(TRACK)?
+                let id = p.entry_id(count.to_u32())?
+                for old in ids { assert old != id }
+                ids.push(id)
+            } else if action < 8 {
+                let index = 1 + random.pick(count - 1)
+                p.remove(index.to_u32())?
+                let _ = ids.remove(index)?
+            } else if action == 8 {
+                p.clear_queue()?
+                ids.clear()
+                ids.push(first)
+            } else {
+                p.shuffle()?
+                p.unshuffle()?
+            }
+            assert p.playlist_index()? == .Some(0)
+            assert p.playlist_count()? == ids.len().to_i64()
+            for i in 0..ids.len() {
+                assert p.entry_id(i.to_u32())? == ids[i]
+            }
+        }
+    }
+}
+
+@tag("fuzz")
+test "header delimiters and bearer padding" (seed: u64, mut t: std.Tape) {
+    let alphabet = ["a", "Z", "0", "9", "-", "_", ".", "~", "+", "/"]
+    let token = ""
+    for _ in 0..t.uint_span(1, 64) { token.push(alphabet[t.pick(alphabet.len())]) }
+    let padding = ["", "=", "=="]
+    let suffix = padding[t.pick(3)]
+    validate_bearer("$token$suffix")?
+    validate_header("X-$seed", token)?
+    assert (try validate_bearer("$token=$seed")) is .Err(.InvalidArgument(_))
+    let bad = ["\r", "\n", "\0", "\r\nX-Test: ", "\u{7f}"]
+    let injection = bad[t.pick(bad.len())]
+    assert (try validate_header("X-$seed", "$token$injection$suffix")) is .Err(.InvalidArgument(_))
+    assert (try validate_header("X$injection$token", "ok")) is .Err(.InvalidArgument(_))
+}
