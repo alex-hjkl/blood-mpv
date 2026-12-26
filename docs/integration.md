@@ -108,7 +108,7 @@ and hyphens. Registration copies the bytes. Each open gets an independent
 seek cursor. A scheme cannot be replaced or removed until player shutdown.
 
 Use this for bounded in-memory media. For a changing collection of files
-or a live source use ordinary files or URLs. The bridge does not dispatch
+use ordinary files or URLs. For live data see Incremental sources below. The bridge does not dispatch
 arbitrary Blood closures on decoder threads.
 
 ## Typed inputs
@@ -166,3 +166,22 @@ the root. Closing the player detaches all children before terminating mpv.
 - Pass an absolute path via `Config.config_file` before initialization or
   `p.load_config(path)?` at runtime. Only load trusted files. Dedicated
   startup settings can override entries from the initial config file.
+
+## Incremental sources
+
+Use `let feed = p.register_feed("live", 262144)?` for one sequential open
+of `live://audio.wav`. The suffix identifies the format. Each scheme accepts
+one reader. For repeated opens or seeking use `register_memory` instead.
+
+The linear producer must end with `Feed.finish(move feed)` to drain buffered
+bytes and send EOF, or `Feed.cancel(move feed)` to interrupt the read.
+`feed.write(bytes)?` copies up to the available capacity and returns a byte
+count. Retain the remaining suffix and retry later. Zero means no space
+was available. Keep servicing events between retries. The decoder waits
+on a native condition variable and never calls Blood on a foreign thread.
+
+Finish or cancel on every error path. Do not wait for FileLoaded before
+feeding data, since opening requires input. The player also cancels pending
+reads on shutdown. A surviving producer then reports `StreamClosed`.
+The buffer remains allocated until both owners release it. Avoid creating
+unbounded numbers of schemes on a long-lived player.

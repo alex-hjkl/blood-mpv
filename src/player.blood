@@ -10,6 +10,7 @@ pub linear struct Player {
 @derive(Show)
 pub enum Error {
     CreationFailed
+    StreamClosed
     IncompatibleApi(u64)
     InvalidArgument(str)
     InvalidUtf8

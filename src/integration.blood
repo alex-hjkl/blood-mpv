@@ -24,13 +24,8 @@ pub fn Player.render(mut p: Player, width: u32, height: u32, mut pixels: [u32]) 
 
 /// Register one immutable, seekable source per scheme for the player's lifetime.
 pub fn Player.register_memory(mut p: Player, scheme: str, data: [u8]) needs { Native } fails { Error } {
-    if scheme.len == 0 || data.len == 0 { fail .InvalidArgument("empty scheme or stream") }
-    for i in 0..scheme.len {
-        let b = std.text.byte(scheme, i)
-        if b >= 97 && b <= 122 { continue }
-        if i > 0 && ((b >= 48 && b <= 57) || b == 45) { continue }
-        fail .InvalidArgument("invalid scheme")
-    }
+    validate_scheme(scheme)?
+    if data.len == 0 { fail .InvalidArgument("empty stream") }
     provide { std.mem.Arena } {
         check(Native.register(p.resources, cstring(scheme)?, data))?
     }
@@ -42,4 +37,45 @@ pub fn Player.audio_devices(p: Player) -> Option<Node> needs { Native } fails { 
 
 pub fn Player.tracks(p: Player) -> Option<Node> needs { Native } fails { Error } {
     p.node("track-list")?
+}
+
+priv fn validate_scheme(scheme: str) fails { Error } {
+    if scheme.len == 0 { fail .InvalidArgument("empty scheme") }
+    for i in 0..scheme.len {
+        let b = std.text.byte(scheme, i)
+        if b >= 97 && b <= 122 { continue }
+        if i > 0 && ((b >= 48 && b <= 57) || b == 45) { continue }
+        fail .InvalidArgument("invalid scheme")
+    }
+}
+
+/// Single producer for one sequential open. Finish or cancel even if playback fails.
+pub linear struct Feed { priv handle: Handle }
+
+pub fn Player.register_feed(mut p: Player, scheme: str, capacity: u32) -> Feed needs { Native } fails { Error } {
+    validate_scheme(scheme)?
+    if capacity == 0 { fail .InvalidArgument("empty feed buffer") }
+    let out: Option<Handle> = .None
+    provide { std.mem.Arena } {
+        check(Native.feed(p.resources, cstring(scheme)?, capacity, mut out))?
+    }
+    let .Some(handle) = out else { fail .CreationFailed }
+    Feed { handle }
+}
+
+/// Return bytes accepted without waiting for space. Retry the unwritten suffix.
+pub fn Feed.write(mut f: Feed, data: [u8]) -> u64 needs { Native } fails { Error } {
+    let n = Native.write(f.handle, data)
+    if n < 0 { fail .StreamClosed }
+    n.to_u64()
+}
+
+pub fn Feed.finish(move f: Feed) needs { Native } {
+    let Feed { handle } = move f
+    Native.finish(handle, 0)
+}
+
+pub fn Feed.cancel(move f: Feed) needs { Native } {
+    let Feed { handle } = move f
+    Native.finish(handle, 1)
 }

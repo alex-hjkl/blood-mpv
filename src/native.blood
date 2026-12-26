@@ -8,6 +8,9 @@ priv struct Header { kind: i32, error: i32, token: u64, data: u64 }
 
 /// Provide this service at the application root. Only this package can call its operations.
 pub extern service Native {
+    priv fn feed(r: Handle, scheme: std.ffi.CStr, capacity: u32, mut out: Option<Handle>) -> i32 = "bmpv_feed"
+    priv fn write(f: Handle, data: [u8]) -> i64 = "bmpv_write"
+    priv fn finish(f: Handle, cancel: i32) = "bmpv_finish"
     priv fn client_id(h: Handle) -> i64 = "mpv_client_id"
     priv fn client_name(h: Handle) -> std.ffi.CStr = "mpv_client_name"
     priv fn client(h: Handle, name: std.ffi.CStr) -> Option<Handle> = "mpv_create_client"

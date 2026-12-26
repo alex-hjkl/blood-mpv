@@ -1,0 +1,61 @@
+namespace mpv
+
+priv fn send_image(move feed: Feed, data: [u8]) needs { Native } fails { Error } {
+    defer Feed.finish(move feed)
+    let offset = 0u64
+    let deadline = std.perf.now_ns() + 3000000000
+    while offset < data.len {
+        offset += feed.write(data[offset..data.len])?
+        if std.perf.now_ns() > deadline { fail .InvalidArgument("feed timeout") }
+    }
+}
+
+test "incremental stream wraps its bounded buffer and delivers EOF" {
+    provide { Native } {
+        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        defer Player.close(move p)
+        let ppm = "P6\n16 16\n255\n"
+        for _ in 0..256 { ppm.push("z!!") }
+        let bytes: [u8] = ppm
+        let feed = p.register_feed("live", 67)?
+        let initial = try {
+            let count = feed.write(bytes)?
+            assert count == 67
+            assert feed.write(bytes)? == 0
+            p.load("live://test.ppm")?
+            count
+        } catch { e => { Feed.cancel(move feed); fail e } }
+        send_image(move feed, bytes[initial..bytes.len])?
+        await_restart(mut p)?
+        assert p.property("width")? == .Some("16")
+    }
+}
+
+test "producer remains safe after player shutdown" {
+    provide { Native } {
+        let p = silent()?
+        let f = try { p.register_feed("pipeabc", 16)? } catch {
+            e => { Player.close(move p); fail e }
+        }
+        defer Feed.cancel(move f)
+        Player.close(move p)
+        assert (try f.write([1u8])) is .Err(.StreamClosed)
+    }
+}
+
+test "cancel a blocked reader" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let f = p.register_feed("blocked", 256)?
+        try { p.load("blocked://audio.wav")? } catch { e => { Feed.cancel(move f); fail e } }
+        for _ in 0..20 {
+            if p.wait(25) is .Some(.StartFile(_)) { break }
+        }
+        Feed.cancel(move f)
+        for _ in 0..50 {
+            if p.wait(50) is .Some(.EndFile { reason: .Failed { .. }, .. }) { return }
+        }
+        assert false
+    }
+}

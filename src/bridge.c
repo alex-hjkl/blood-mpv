@@ -47,6 +47,8 @@ void bmpv_bytes(const mpv_node *n, void *out, size_t len) {
 #include <unistd.h>
 #endif
 
+#include "feed.h"
+
 typedef struct source {
     struct source *next;
     size_t len;
@@ -56,6 +58,7 @@ typedef struct source {
 typedef struct {
     mpv_handle *mpv;
     source *sources;
+    feed *feeds;
     mpv_render_context *render;
 #ifdef _WIN32
     HANDLE event;
@@ -202,11 +205,46 @@ int bmpv_register(resources *r, const char *scheme, const void *data, size_t len
     return 0;
 }
 
+int bmpv_feed(resources *r, const char *scheme, uint32_t capacity, feed **out) {
+    if (!capacity) return MPV_ERROR_INVALID_PARAMETER;
+    feed *f = calloc(1, sizeof(*f) + capacity);
+    if (!f) return MPV_ERROR_NOMEM;
+#ifdef _WIN32
+    InitializeSRWLock(&f->mutex);
+    InitializeConditionVariable(&f->ready);
+#else
+    if (pthread_mutex_init(&f->mutex, NULL)) { free(f); return MPV_ERROR_NOMEM; }
+    if (pthread_cond_init(&f->ready, NULL)) {
+        pthread_mutex_destroy(&f->mutex);
+        free(f);
+        return MPV_ERROR_NOMEM;
+    }
+#endif
+    f->capacity = capacity;
+    f->refs = 2;
+    int rc = mpv_stream_cb_add_ro(r->mpv, scheme, f, feed_open);
+    if (rc < 0) {
+        f->refs = 1;
+        feed_release(f);
+        return rc;
+    }
+    f->next = r->feeds;
+    r->feeds = f;
+    *out = f;
+    return 0;
+}
+
 static void dispose(resources *r, int root) {
+    for (feed *f = r->feeds; f; f = f->next) feed_cancel(f);
     mpv_set_wakeup_callback(r->mpv, NULL, NULL);
     if (r->render) mpv_render_context_free(r->render);
     if (root) mpv_terminate_destroy(r->mpv);
     else mpv_destroy(r->mpv);
+    while (r->feeds) {
+        feed *f = r->feeds;
+        r->feeds = f->next;
+        feed_release(f);
+    }
     while (r->sources) {
         source *s = r->sources;
         r->sources = s->next;
