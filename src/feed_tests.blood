@@ -12,7 +12,7 @@ priv fn send_image(move feed: Feed, data: [u8]) needs { Native } fails { Error }
 
 test "incremental stream wraps its bounded buffer and delivers EOF" {
     provide { Native } {
-        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        let p = Player.open(renderer: .Software, paused: true, audio_output: .Some("null"))?
         defer Player.close(move p)
         let ppm = "P6\n16 16\n255\n"
         for _ in 0..256 { ppm.push("z!!") }

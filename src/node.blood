@@ -82,6 +82,26 @@ pub fn Node.index(n: Node, i: u64) -> Option<view Node> {
     .None
 }
 
+pub fn Node.as_str(n: Node) -> Option<view str> {
+    if n is .Text(s) { return .Some(s) }
+    .None
+}
+
+pub fn Node.as_i64(n: Node) -> Option<i64> {
+    if n is .Integer(v) { return .Some(v) }
+    .None
+}
+
+pub fn Node.as_f64(n: Node) -> Option<f64> {
+    if n is .Real(v) { return .Some(v) }
+    .None
+}
+
+pub fn Node.as_bool(n: Node) -> Option<bool> {
+    if n is .Flag(v) { return .Some(v) }
+    .None
+}
+
 /// Receive Value events with snapshots. Unavailable properties emit Changed.
 pub fn Player.observe_node(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {

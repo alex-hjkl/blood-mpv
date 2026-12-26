@@ -10,7 +10,7 @@ test "queue edits preserve identity and order" (seed: u64) {
         p.load(TRACK)?
         await_restart(mut p)?
         let first = p.entry_id(0)?
-        let ids: Vec<i64> = [first]
+        let ids: Vec<EntryId> = [first]
         for _ in 0..48 {
             let count = ids.len()
             let action = random.pick(10)

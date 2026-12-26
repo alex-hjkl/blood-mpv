@@ -19,7 +19,8 @@ See the [asynchronous example](../examples/async.blood) and the
 
 `Node` supports Null, Flag, Integer, Real, Text, Bytes, Array and Object.
 Objects are ordered vectors of key/value pairs. `field(name)` borrows the
-first matching field, and `index(i)` borrows an array element safely.
+first matching field, `index(i)` borrows an array element safely, and
+`as_str()`, `as_i64()`, `as_f64()`, `as_bool()` extract typed leaves.
 Unrecognized formats become `Unsupported(format)`.
 Owned snapshots remain valid after further events, queue edits and player
 shutdown. Decoding rejects malformed UTF-8 and nesting beyond 64 levels.
@@ -81,7 +82,7 @@ Use one event consumer per player. Without an event loop, use bounded
 
 ## Software rendering
 
-Open with `software_rendering: true`. This selects the libmpv software Render
+Open with `renderer: .Software`. This selects the libmpv software Render
 API even if `video` is false. Use the same thread for creation, update,
 rendering and destruction. The player frees the render context before
 terminating mpv. No window is created.
@@ -190,7 +191,7 @@ unbounded numbers of schemes on a long-lived player.
 ## OpenGL and presentation timing
 
 On macOS or Linux, link the application's desktop OpenGL library and make
-a compatible context current before opening with `opengl_rendering: true`.
+a compatible context current before opening with `renderer: .OpenGL`.
 The bridge resolves GL functions from symbols visible to the process.
 It does not create a window, choose a context, or load a graphics driver.
 Use a libmpv build with OpenGL support. Keep the **same context current**

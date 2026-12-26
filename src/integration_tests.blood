@@ -2,7 +2,7 @@ namespace mpv
 
 test "embedded software rendering from a custom seekable stream" {
     provide { Native } {
-        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        let p = Player.open(renderer: .Software, paused: true, audio_output: .Some("null"))?
         defer Player.close(move p)
         let fd = p.wakeup_handle()?
         assert fd == p.wakeup_handle()?
@@ -59,7 +59,7 @@ test "audio device list and invalid command inputs" {
 
 test "renderer rejects zero and overflowing dimensions" {
     provide { Native } {
-        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        let p = Player.open(renderer: .Software, paused: true, audio_output: .Some("null"))?
         defer Player.close(move p)
         let buffer = [0u32]
         assert (try p.render(0, 1, mut buffer)) is .Err(_)
@@ -75,10 +75,10 @@ test "render operations require a compatible context" {
         assert (try p.set_icc_profile([1u8])) is .Err(.NativeFailure { .. })
         assert (try p.render_gl(0, 64, 64, false)) is .Err(.NativeFailure { .. })
         let rejected = try {
-            let other = Player.open(software_rendering: true, opengl_rendering: true)?
+            let other = Player.open(renderer: .OpenGL, audio_output: .Some("null"))?
             Player.close(move other)
             false
-        } catch { Error.InvalidArgument(_) => true, _ => ? }
+        } catch { Error.NativeFailure { .. } => true, _ => ? }
         assert rejected
     }
 }

@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include <mpv/client.h>
 #include <mpv/render.h>
 #include <mpv/render_gl.h>
@@ -170,6 +173,11 @@ static void *gl_symbol(void *opaque, const char *name) {
 }
 
 static int current_gl(void) {
+#ifdef __APPLE__
+    typedef void *(*cgl_current_fn)(void);
+    cgl_current_fn cgl_current = (cgl_current_fn)gl_symbol(NULL, "CGLGetCurrentContext");
+    if (!cgl_current || !cgl_current()) return 0;
+#endif
     typedef const unsigned char *(*get_string_fn)(unsigned);
     get_string_fn get_string = (get_string_fn)gl_symbol(NULL, "glGetString");
     return get_string && get_string(0x1F02 /* GL_VERSION */);

@@ -5,6 +5,7 @@ test "clients share playback but not queues, filters or wakeups" {
         let p = silent()?
         defer Player.close(move p)
         let root = p.client_id()
+        assert root.raw() > 0
         let root_fd = p.wakeup_handle()?
         let a = p.add_client("listener", .Strong)?
         let b = p.add_client("listener", .Weak)?
@@ -59,6 +60,7 @@ test "hooks can only be resumed once on the receiving client" {
         let p = silent()?
         defer Player.close(move p)
         let root = p.client_id()
+        assert root.raw() > 0
         let child = p.add_client("hooks", .Weak)?
         p.select_client(child)?
         p.add_hook(15, "on_load", 0)?
@@ -66,7 +68,7 @@ test "hooks can only be resumed once on the receiving client" {
         let resumed = false
         for _ in 0..40 {
             if p.wait(50) is .Some(.Hook { token, id, name }) {
-                assert token == 15 && name == "on_load"
+                assert token == 15 && name == "on_load" && id.raw() > 0
                 p.select_client(root)?
                 assert (try p.continue_hook(id)) is .Err(.InvalidArgument(_))
                 p.select_client(child)?

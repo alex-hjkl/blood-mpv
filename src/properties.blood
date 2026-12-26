@@ -69,9 +69,9 @@ pub fn Player.playlist_index(p: Player) -> Option<i64> needs { Native } fails { 
 }
 
 /// Stable for the lifetime of the entry, even when other entries are removed.
-pub fn Player.entry_id(p: Player, index: u32) -> i64 needs { Native } fails { Error } {
+pub fn Player.entry_id(p: Player, index: u32) -> EntryId needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        integer(p, cstring("playlist/$index/id")?)?
+        EntryId { raw: integer(p, cstring("playlist/$index/id")?)? }
     }
 }
 

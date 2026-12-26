@@ -54,7 +54,7 @@ test "playlist editing retains stable IDs" {
         p.append(TRACK)?
         p.append(TRACK)?
         let second = p.entry_id(1)?
-        assert p.entry_id(0)? != second
+        assert second.raw() > 0 && p.entry_id(0)? != second
         p.remove(0)?
         assert p.entry_id(0)? == second
         p.clear_queue()?

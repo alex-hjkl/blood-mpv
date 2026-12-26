@@ -6,19 +6,21 @@ priv struct Connection {
     queue: Handle
     last: Option<Handle> = .None
     kind: i32 = 0
-    hooks: Vec<u64> = []
+    hooks: Vec<HookId> = []
 }
 
 @derive(Copy) pub enum ClientKind { Strong, Weak }
 
-pub fn Player.client_id(p: Player) -> i64 needs { Native } { Native.client_id(p.handle) }
+pub fn Player.client_id(p: Player) -> ClientId needs { Native } {
+    ClientId { raw: Native.client_id(p.handle) }
+}
 
 pub fn Player.client_name(p: Player) -> str needs { Native } fails { Error } {
     utf8(Native.client_name(p.handle))?
 }
 
 /// Create a separate queue without switching away from the current client.
-pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> i64 needs { Native } fails { Error } {
+pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> ClientId needs { Native } fails { Error } {
     let child = provide { std.mem.Arena } {
         let s = cstring(name)?
         match kind {
@@ -30,24 +32,24 @@ pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> i64 need
     errdefer Native.detach(h)
     let .Some(queue) = Native.resources(h) else { fail .CreationFailed }
     p.clients.push(Connection { handle: h, queue })
-    Native.client_id(h)
+    ClientId { raw: Native.client_id(h) }
 }
 
-priv fn client_index(p: Player, id: i64) -> u64 needs { Native } fails { Error } {
+priv fn client_index(p: Player, id: ClientId) -> u64 needs { Native } fails { Error } {
     for i in 0..p.clients.len() {
-        if Native.client_id(p.clients[i].handle) == id { return i }
+        if Native.client_id(p.clients[i].handle) == id.raw { return i }
     }
     fail .InvalidArgument("unknown client")
 }
 
-pub fn Player.select_client(mut p: Player, id: i64) needs { Native } fails { Error } {
+pub fn Player.select_client(mut p: Player, id: ClientId) needs { Native } fails { Error } {
     let index = client_index(p, id)?
     p.active = index
     p.handle = p.clients[index].handle
 }
 
 /// Removing the selected client switches back to the original client.
-pub fn Player.remove_client(mut p: Player, id: i64) needs { Native } fails { Error } {
+pub fn Player.remove_client(mut p: Player, id: ClientId) needs { Native } fails { Error } {
     let index = client_index(p, id)?
     if index == 0 { fail .InvalidArgument("cannot remove root client") }
     let removed = try { p.clients.remove(index)? } catch {

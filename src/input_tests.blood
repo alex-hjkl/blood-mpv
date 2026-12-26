@@ -12,14 +12,20 @@ test "nested typed inputs survive the arena and can be deleted" {
         let .Some(snapshot) = p.node("user-data/test")? else { assert false; return }
         p.delete_property("user-data/test")?
         let .Some(items_node) = snapshot.field("items") else { assert false; return }
-        assert items_node.index(0) is .Some(.Integer(-3))
-        assert items_node.index(1) is .Some(.Flag(true))
-        assert items_node.index(2) is .Some(.Null)
+        let .Some(n0) = items_node.index(0) else { assert false; return }
+        let .Some(n1) = items_node.index(1) else { assert false; return }
+        let .Some(n2) = items_node.index(2) else { assert false; return }
+        let .Some(n3) = items_node.index(3) else { assert false; return }
+        assert n0.as_i64() == .Some(-3)
+        assert n1.as_bool() == .Some(true)
+        assert n2 is .Null && n2.as_f64() is .None
+        assert n3.as_str() == .Some("音楽")
         assert items_node.index(4) is .None
         assert snapshot.index(0) is .None
-        let .Some(.Array(items)) = snapshot.field("items") else { assert false; return }
-        let .Text(text) = items[3] else { assert false; return }
-        assert text == "音楽"
+        assert Node.Real(1.5).as_f64() == .Some(1.5)
+        assert Node.Null.as_str() is .None
+        assert Node.Null.as_i64() is .None
+        assert Node.Null.as_bool() is .None
         let .Some(.Bytes(bytes)) = snapshot.field("blob") else { assert false; return }
         assert bytes == [0u8, 255u8, 42u8]
         let .Some(root) = p.node("user-data")? else { assert false; return }

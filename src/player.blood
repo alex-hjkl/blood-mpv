@@ -24,6 +24,20 @@ priv fn check(code: i32) needs { Native } fails { Error } {
 }
 
 @derive(Copy) pub enum Gapless { Off, Compatible, Always }
+@derive(Copy) pub enum Renderer { None, Software, OpenGL }
+
+@repr(transparent) @derive(Copy, Eq, Show)
+pub struct EntryId { priv raw: i64 }
+
+@repr(transparent) @derive(Copy, Eq, Show)
+pub struct ClientId { priv raw: i64 }
+
+@repr(transparent) @derive(Copy, Eq, Show)
+pub struct HookId { priv raw: u64 }
+
+pub fn EntryId.raw(id: EntryId) -> i64 { id.raw }
+pub fn ClientId.raw(id: ClientId) -> i64 { id.raw }
+pub fn HookId.raw(id: HookId) -> u64 { id.raw }
 
 pub struct Config {
     gapless: Gapless = .Compatible
@@ -31,8 +45,7 @@ pub struct Config {
     paused: bool = false
     audio_output: Option<str> = .None
     video: bool = false
-    software_rendering: bool = false
-    opengl_rendering: bool = false
+    renderer: Renderer = .None
     config_file: Option<str> = .None
     options: Vec<(str, str)> = []
     node_options: Vec<(str, Node)> = []
@@ -80,12 +93,11 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
             check(Native.option_node(h, cstring(name)?, FORMAT_NODE, n))?
         }
     }
-    if config.software_rendering && config.opengl_rendering {
-        fail .InvalidArgument("select only one renderer")
+    match config.renderer {
+        .Software | .OpenGL => check(Native.option(h, c"vo", c"libmpv"))?,
+        .None if !config.video => check(Native.option(h, c"vid", c"no"))?,
+        .None => {},
     }
-    if config.software_rendering || config.opengl_rendering {
-        check(Native.option(h, c"vo", c"libmpv"))?
-    } else if !config.video { check(Native.option(h, c"vid", c"no"))? }
     if config.audio_output is .Some(ao) {
         provide { std.mem.Arena } {
             check(Native.option(h, c"ao", cstring(ao)?))?
@@ -101,8 +113,10 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
     check(Native.option(h, c"pause", yes_no(config.paused)))?
     check(Native.init(h))?
     let .Some(resources) = Native.resources(h) else { fail .CreationFailed }
-    if config.software_rendering || config.opengl_rendering {
-        check(Native.renderer(resources, if config.opengl_rendering { 1 } else { 0 }))?
+    match config.renderer {
+        .Software => check(Native.renderer(resources, 0))?,
+        .OpenGL => check(Native.renderer(resources, 1))?,
+        .None => {},
     }
     Player { handle: h, resources, clients: [Connection { handle: h, queue: resources }] }
 }
