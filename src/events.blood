@@ -34,7 +34,7 @@ pub enum Event {
 /// reread its current value on Changed. mpv can coalesce multiple updates.
 pub fn Player.observe(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.observe(p.handle, token, cstring(name)?, 0))?
+        check(Native.observe(p.handle, token, cstring(name)?, FORMAT_NONE))?
     }
 }
 

@@ -1,38 +1,35 @@
 namespace mpv
 
-// MPV_ERROR_PROPERTY_UNAVAILABLE is normal while idle or opening a stream.
-priv const UNAVAILABLE: i32 = -10
-
 /// Read an mpv property as owned UTF-8. Unknown properties still fail.
 pub fn Player.property(p: Player, name: str) -> Option<str> needs { Native } fails { Error } {
     let value: Option<std.ffi.CStr> = .None
     let code = provide { std.mem.Arena } {
-        Native.get(p.handle, cstring(name)?, 1, mut value)
+        Native.get(p.handle, cstring(name)?, FORMAT_STRING, mut value)
     }
-    if code == UNAVAILABLE { return .None }
+    if code == ERR_UNAVAILABLE { return .None }
     check(code)?
     let .Some(s) = value else { return .None }
     defer Native.free(s)
-    try { .Some(s.to_str()?) } catch { std.Malformed { .. } => fail .InvalidUtf8 }
+    .Some(utf8(s)?)
 }
 
 priv fn number(p: Player, name: std.ffi.CStr) -> Option<f64> needs { Native } fails { Error } {
     let out = [0.0f64]
-    let code = Native.number(p.handle, name, 5, mut out)
-    if code == UNAVAILABLE { return .None }
+    let code = Native.number(p.handle, name, FORMAT_DOUBLE, mut out)
+    if code == ERR_UNAVAILABLE { return .None }
     check(code)?
     .Some(out[0])
 }
 
 priv fn integer(p: Player, name: std.ffi.CStr) -> i64 needs { Native } fails { Error } {
     let out = [0i64]
-    check(Native.integer(p.handle, name, 4, mut out))?
+    check(Native.integer(p.handle, name, FORMAT_INT64, mut out))?
     out[0]
 }
 
 priv fn flag(p: Player, name: std.ffi.CStr) -> bool needs { Native } fails { Error } {
     let out = [0i32]
-    check(Native.flag(p.handle, name, 3, mut out))?
+    check(Native.flag(p.handle, name, FORMAT_FLAG, mut out))?
     out[0] != 0
 }
 
@@ -50,7 +47,7 @@ pub fn Player.seekable(p: Player) -> bool needs { Native } fails { Error } {
 
 pub fn Player.volume(p: Player) -> f64 needs { Native } fails { Error } {
     let out = [0.0f64]
-    check(Native.number(p.handle, c"volume", 5, mut out))?
+    check(Native.number(p.handle, c"volume", FORMAT_DOUBLE, mut out))?
     out[0]
 }
 
@@ -88,7 +85,7 @@ pub struct Metadata {
 /// the metadata map itself is available.
 pub fn Player.tag(p: Player, key: str) -> Option<str> needs { Native } fails { Error } {
     try { p.property("metadata/by-key/$key")? } catch {
-        Error.NativeFailure { code: -8, .. } => .None,
+        Error.NativeFailure { code: ERR_NOT_FOUND, .. } => .None,
         _ => ?,
     }
 }

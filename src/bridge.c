@@ -325,7 +325,10 @@ int bmpv_feed(resources *r, const char *scheme, uint32_t capacity, feed **out) {
 static void dispose(resources *r, int root) {
     for (feed *f = r->feeds; f; f = f->next) feed_cancel(f);
     mpv_set_wakeup_callback(r->mpv, NULL, NULL);
-    if (r->render) mpv_render_context_free(r->render);
+    if (r->render) {
+        mpv_render_context_set_update_callback(r->render, NULL, NULL);
+        mpv_render_context_free(r->render);
+    }
     if (root) mpv_terminate_destroy(r->mpv);
     else mpv_destroy(r->mpv);
     while (r->feeds) {

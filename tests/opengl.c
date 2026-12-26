@@ -43,6 +43,10 @@ int main(void) {
         mpv_terminate_destroy(h);
         return 1;
     }
+    unsigned char icc[4] = {0, 0, 0, 4};
+    assert(bmpv_icc(r, icc, sizeof(icc)) == 0);
+    mpv_render_frame_info info = {0};
+    assert(bmpv_frame_info(r, &info) == 0);
     char ppm[1024] = "P6\n16 16\n255\n";
     size_t off = strlen(ppm);
     for (int i = 0; i < 256; i++) memcpy(ppm + off + 3*i, "z!!", 3);

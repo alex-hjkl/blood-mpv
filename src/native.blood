@@ -6,6 +6,20 @@ priv struct Handle { priv raw: u64 }
 @repr(C) @derive(Copy)
 priv struct Header { kind: i32, error: i32, token: u64, data: u64 }
 
+priv const FORMAT_NONE: i32 = 0
+priv const FORMAT_STRING: i32 = 1
+priv const FORMAT_FLAG: i32 = 3
+priv const FORMAT_INT64: i32 = 4
+priv const FORMAT_DOUBLE: i32 = 5
+priv const FORMAT_NODE: i32 = 6
+priv const FORMAT_ARRAY: i32 = 7
+priv const FORMAT_MAP: i32 = 8
+priv const FORMAT_BYTES: i32 = 9
+
+// MPV_ERROR_PROPERTY_NOT_FOUND and MPV_ERROR_PROPERTY_UNAVAILABLE.
+priv const ERR_NOT_FOUND: i32 = -8
+priv const ERR_UNAVAILABLE: i32 = -10
+
 /// Provide this service at the application root. Only this package can call its operations.
 pub extern service Native {
     priv fn feed(r: Handle, scheme: std.ffi.CStr, capacity: u32, mut out: Option<Handle>) -> i32 = "bmpv_feed"

@@ -77,7 +77,7 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
         provide { std.mem.Arena } {
             let n = input(value)?
             defer Native.input_free(n)
-            check(Native.option_node(h, cstring(name)?, 6, n))?
+            check(Native.option_node(h, cstring(name)?, FORMAT_NODE, n))?
         }
     }
     if config.software_rendering && config.opengl_rendering {

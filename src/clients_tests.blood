@@ -98,3 +98,46 @@ test "display properties, monotonic clock and explicit wakeup" {
         assert (try p.load_config("bad\0path")) is .Err(.InvalidArgument(_))
     }
 }
+
+test "config files apply at startup and at runtime" {
+    provide { Native } {
+        let p = Player.open(config_file: .Some("fixtures/test.conf"), audio_output: .Some("null"), paused: true)?
+        defer Player.close(move p)
+        assert p.volume()? == 33.0
+        p.set_volume(50.0)?
+        assert p.volume()? == 50.0
+        p.load_config("fixtures/test.conf")?
+        assert p.volume()? == 33.0
+    }
+}
+
+test "idle=no initializes without blocking and shuts down" {
+    provide { Native } {
+        let p = Player.open(options: [("idle", "no")], audio_output: .Some("null"))?
+        defer Player.close(move p)
+        for _ in 0..40 {
+            if p.wait(50) is .Some(.Shutdown) { return }
+        }
+        assert false
+    }
+}
+
+test "playlist redirect replaces entry with target media" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.load("fixtures/queue.m3u")?
+        let redirected = false
+        for _ in 0..80 {
+            match p.wait(50) {
+                .Some(.EndFile { reason: .Redirect, .. }) => redirected = true,
+                .Some(.FileLoaded) if redirected => {
+                    assert p.playlist_count()? == 1
+                    return
+                },
+                _ => {},
+            }
+        }
+        assert false
+    }
+}

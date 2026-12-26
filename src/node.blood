@@ -19,9 +19,9 @@ pub enum Node {
 pub fn Player.node(p: Player, name: str) -> Option<Node> needs { Native } fails { Error } {
     let n = Slot {}
     let code = provide { std.mem.Arena } {
-        Native.node(p.handle, cstring(name)?, 6, mut n)
+        Native.node(p.handle, cstring(name)?, FORMAT_NODE, mut n)
     }
-    if code == UNAVAILABLE { return .None }
+    if code == ERR_UNAVAILABLE { return .None }
     check(code)?
     defer Native.release(mut n)
     .Some(decode(n, 0)?)
@@ -34,12 +34,12 @@ priv fn utf8(s: std.ffi.CStr) -> str fails { Error } {
 priv fn decode(n: Slot, depth: u32) -> Node needs { Native } fails { Error } {
     if depth > 64 { fail .InvalidArgument("node nesting exceeds 64") }
     match n.format {
-        0 => .Null,
-        1 => .Text(utf8(Native.text(n))?),
-        3 => .Flag(Native.boolean(n) != 0),
-        4 => .Integer(Native.int(n)),
-        5 => .Real(Native.real(n)),
-        7 => {
+        FORMAT_NONE => .Null,
+        FORMAT_STRING => .Text(utf8(Native.text(n))?),
+        FORMAT_FLAG => .Flag(Native.boolean(n) != 0),
+        FORMAT_INT64 => .Integer(Native.int(n)),
+        FORMAT_DOUBLE => .Real(Native.real(n)),
+        FORMAT_ARRAY => {
             let items = Vec.new<Node>()
             for i in 0..Native.count(n).to_u64() {
                 let item = Slot {}
@@ -48,7 +48,7 @@ priv fn decode(n: Slot, depth: u32) -> Node needs { Native } fails { Error } {
             }
             .Array(move items)
         },
-        8 => {
+        FORMAT_MAP => {
             let fields = Vec.new<(str, Node)>()
             for i in 0..Native.count(n).to_u64() {
                 let item = Slot {}
@@ -57,7 +57,7 @@ priv fn decode(n: Slot, depth: u32) -> Node needs { Native } fails { Error } {
             }
             .Object(move fields)
         },
-        9 => {
+        FORMAT_BYTES => {
             let bytes = Vec.filled(Native.length(n).to_u64(), 0u8)
             Native.bytes(n, mut bytes.view_of_mut())
             .Bytes(move bytes)
@@ -76,9 +76,15 @@ pub fn Node.field(n: Node, name: str) -> Option<view Node> {
     .None
 }
 
+/// Borrow an array item without cloning the tree.
+pub fn Node.index(n: Node, i: u64) -> Option<view Node> {
+    if n is .Array(items) && i < items.len() { return .Some(items[i]) }
+    .None
+}
+
 /// Receive Value events with snapshots. Unavailable properties emit Changed.
 pub fn Player.observe_node(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.observe(p.handle, token, cstring(name)?, 6))?
+        check(Native.observe(p.handle, token, cstring(name)?, FORMAT_NODE))?
     }
 }

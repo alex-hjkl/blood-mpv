@@ -19,7 +19,8 @@ See the [asynchronous example](../examples/async.blood) and the
 
 `Node` supports Null, Flag, Integer, Real, Text, Bytes, Array and Object.
 Objects are ordered vectors of key/value pairs. `field(name)` borrows the
-first matching field. Unrecognized formats become `Unsupported(format)`.
+first matching field, and `index(i)` borrows an array element safely.
+Unrecognized formats become `Unsupported(format)`.
 Owned snapshots remain valid after further events, queue edits and player
 shutdown. Decoding rejects malformed UTF-8 and nesting beyond 64 levels.
 For large or frequently changing properties prefer individual subproperties.

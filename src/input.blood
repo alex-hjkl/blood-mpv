@@ -60,7 +60,7 @@ pub fn Player.set_node(p: Player, name: str, value: Node) needs { Native } fails
     provide { std.mem.Arena } {
         let n = input(value)?
         defer Native.input_free(n)
-        check(Native.set_node(p.handle, cstring(name)?, 6, n))?
+        check(Native.set_node(p.handle, cstring(name)?, FORMAT_NODE, n))?
     }
 }
 
@@ -68,7 +68,7 @@ pub fn Player.set_node_async(p: Player, token: u64, name: str, value: Node) need
     provide { std.mem.Arena } {
         let n = input(value)?
         defer Native.input_free(n)
-        check(Native.set_node_async(p.handle, token, cstring(name)?, 6, n))?
+        check(Native.set_node_async(p.handle, token, cstring(name)?, FORMAT_NODE, n))?
     }
 }
 

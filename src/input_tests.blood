@@ -11,10 +11,13 @@ test "nested typed inputs survive the arena and can be deleted" {
         ]))?
         let .Some(snapshot) = p.node("user-data/test")? else { assert false; return }
         p.delete_property("user-data/test")?
+        let .Some(items_node) = snapshot.field("items") else { assert false; return }
+        assert items_node.index(0) is .Some(.Integer(-3))
+        assert items_node.index(1) is .Some(.Flag(true))
+        assert items_node.index(2) is .Some(.Null)
+        assert items_node.index(4) is .None
+        assert snapshot.index(0) is .None
         let .Some(.Array(items)) = snapshot.field("items") else { assert false; return }
-        assert items[0] is .Integer(-3)
-        assert items[1] is .Flag(true)
-        assert items[2] is .Null
         let .Text(text) = items[3] else { assert false; return }
         assert text == "音楽"
         let .Some(.Bytes(bytes)) = snapshot.field("blob") else { assert false; return }

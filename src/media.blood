@@ -58,7 +58,7 @@ pub fn Player.set_subtitle_track(p: Player, track: TrackSelection) needs { Nativ
 pub fn Player.add_subtitle(p: Player, source: str, select: bool) needs { Native } fails { Error } {
     if source.len == 0 { fail .InvalidArgument("subtitle source") }
     let flags = if select { "select" } else { "auto" }
-    p.command(["sub-add", source.clone(), flags])?
+    p.command(["sub-add", source, flags])?
 }
 
 /// Replace the complete filter chain. An empty string clears it.
@@ -68,7 +68,7 @@ pub fn Player.set_audio_filters(p: Player, chain: str) needs { Native } fails { 
 
 priv fn remove_filter(p: Player, label: str) needs { Native } fails { Error } {
     let chain = p.property("af")? ?? ""
-    if chain.contains("$label:") { p.command(["af", "remove", label.clone()])? }
+    if chain.contains("$label:") { p.command(["af", "remove", label])? }
 }
 
 pub fn Player.set_normalization(p: Player, enabled: bool) needs { Native } fails { Error } {

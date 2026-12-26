@@ -1,20 +1,18 @@
 namespace mpv
 
 /// Arguments are passed verbatim. Only allow trusted command names.
-pub fn Player.command(p: Player, args: [str]) needs { Native } fails { Error } {
+pub fn Player.command(p: Player, args: [view str]) needs { Native } fails { Error } {
     submit(p, args, .None)?
 }
 
-pub fn Player.command_async(p: Player, token: u64, args: [str]) needs { Native } fails { Error } {
+pub fn Player.command_async(p: Player, token: u64, args: [view str]) needs { Native } fails { Error } {
     submit(p, args, .Some(token))?
 }
 
-priv fn submit(p: Player, args: [str], token: Option<u64>) needs { Native } fails { Error } {
+priv fn submit(p: Player, args: [view str], token: Option<u64>) needs { Native } fails { Error } {
     if args.len == 0 || args[0].len == 0 { fail .InvalidArgument("empty command") }
     provide { std.mem.Arena } {
-        let argv = Vec.new<u64>()
-        for arg in args { argv.push(cstring(arg)?.as_ptr()) }
-        argv.push(0)
+        let argv = build_argv(args)?
         if token is .Some(id) {
             check(Native.submit(p.handle, id, argv.view_of()))?
         } else {
@@ -35,14 +33,14 @@ pub fn Player.set_property(p: Player, name: str, value: str) needs { Native } fa
 
 pub fn Player.get_async(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.get_async(p.handle, token, cstring(name)?, 6))?
+        check(Native.get_async(p.handle, token, cstring(name)?, FORMAT_NODE))?
     }
 }
 
 pub fn Player.set_async(p: Player, token: u64, name: str, value: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
         let data = [cstring(value)?.as_ptr()]
-        check(Native.set_async(p.handle, token, cstring(name)?, 1, data))?
+        check(Native.set_async(p.handle, token, cstring(name)?, FORMAT_STRING, data))?
     }
 }
 
@@ -53,13 +51,11 @@ pub fn Player.request_logs(p: Player, level: str) needs { Native } fails { Error
 }
 
 /// Execute a command and keep its structured return value.
-pub fn Player.command_result(p: Player, args: [str]) -> Node needs { Native } fails { Error } {
+pub fn Player.command_result(p: Player, args: [view str]) -> Node needs { Native } fails { Error } {
     if args.len == 0 || args[0].len == 0 { fail .InvalidArgument("empty command") }
     let n = Slot {}
     provide { std.mem.Arena } {
-        let argv = Vec.new<u64>()
-        for arg in args { argv.push(cstring(arg)?.as_ptr()) }
-        argv.push(0)
+        let argv = build_argv(args)?
         check(Native.command_ret(p.handle, argv.view_of(), mut n))?
     }
     defer Native.release(mut n)
