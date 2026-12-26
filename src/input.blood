@@ -1,0 +1,77 @@
+namespace mpv
+
+// Each slot starts zeroed (MPV_FORMAT_NONE) and is visited exactly once.
+priv fn encode(n: Handle, value: Node, depth: u32) needs { Native, std.mem.Arena } fails { Error } {
+    if depth > 64 { fail .InvalidArgument("node nesting exceeds 64") }
+    match value {
+        .Null => {},
+        .Text(s) => Native.input_text(n, cstring(s)?),
+        .Flag(b) => Native.input_flag(n, if b { 1 } else { 0 }),
+        .Integer(i) => Native.input_int(n, i),
+        .Real(x) => {
+            if !x.is_finite() { fail .InvalidArgument("non-finite node") }
+            Native.input_real(n, x)
+        },
+        .Bytes(bytes) => check(Native.input_bytes(n, bytes.view_of()))?,
+        .Array(items) => {
+            check(Native.input_list(n, items.len(), 0))?
+            for i in 0..items.len() {
+                encode(Native.input_item(n, i, c""), items[i], depth + 1)?
+            }
+        },
+        .Object(fields) => {
+            check(Native.input_list(n, fields.len(), 1))?
+            for i in 0..fields.len() {
+                let key = cstring(fields[i].0)?
+                encode(Native.input_item(n, i, key), fields[i].1, depth + 1)?
+            }
+        },
+        .Unsupported(_) => fail .InvalidArgument("unsupported node format"),
+    }
+}
+
+priv fn input(value: Node) -> Handle needs { Native, std.mem.Arena } fails { Error } {
+    let .Some(n) = Native.input() else { fail .CreationFailed }
+    errdefer Native.input_free(n)
+    encode(n, value, 0)?
+    n
+}
+
+pub fn Player.command_node(p: Player, args: Node) -> Node needs { Native } fails { Error } {
+    let result = Slot {}
+    provide { std.mem.Arena } {
+        let n = input(args)?
+        defer Native.input_free(n)
+        check(Native.command_node(p.handle, n, mut result))?
+    }
+    defer Native.release(mut result)
+    decode(result, 0)?
+}
+
+pub fn Player.command_node_async(p: Player, token: u64, args: Node) needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let n = input(args)?
+        defer Native.input_free(n)
+        check(Native.command_node_async(p.handle, token, n))?
+    }
+}
+
+pub fn Player.set_node(p: Player, name: str, value: Node) needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let n = input(value)?
+        defer Native.input_free(n)
+        check(Native.set_node(p.handle, cstring(name)?, 6, n))?
+    }
+}
+
+pub fn Player.set_node_async(p: Player, token: u64, name: str, value: Node) needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let n = input(value)?
+        defer Native.input_free(n)
+        check(Native.set_node_async(p.handle, token, cstring(name)?, 6, n))?
+    }
+}
+
+pub fn Player.delete_property(p: Player, name: str) needs { Native } fails { Error } {
+    provide { std.mem.Arena } { check(Native.delete(p.handle, cstring(name)?))? }
+}

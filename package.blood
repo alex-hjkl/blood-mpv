@@ -5,7 +5,7 @@ Package {
     caps: []
     ffi: Ffi {
         symbols: ["mpv_*", "memcpy", "bmpv_*"]
-        common: Link { c_sources: ["src/bridge.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"], libs: ["mpv"] }
+        common: Link { c_sources: ["src/bridge.c", "src/input.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"], libs: ["mpv"] }
         macos: Link { c_flags: ["-I/opt/homebrew/include", "-I/usr/local/include"], ld_flags: ["-L/opt/homebrew/lib", "-L/usr/local/lib"] }
     }
 }

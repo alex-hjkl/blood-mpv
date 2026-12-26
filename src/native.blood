@@ -8,6 +8,21 @@ priv struct Header { kind: i32, error: i32, token: u64, data: u64 }
 
 /// Provide this service at the application root. Only this package can call its operations.
 pub extern service Native {
+    priv fn input() -> Option<Handle> = "bmpv_input"
+    priv fn input_free(n: Handle) = "bmpv_input_free"
+    priv fn input_text(n: Handle, value: std.ffi.CStr) = "bmpv_input_text"
+    priv fn input_flag(n: Handle, value: i32) = "bmpv_input_flag"
+    priv fn input_int(n: Handle, value: i64) = "bmpv_input_int"
+    priv fn input_real(n: Handle, value: f64) = "bmpv_input_real"
+    priv fn input_bytes(n: Handle, value: [u8]) -> i32 = "bmpv_input_bytes"
+    priv fn input_list(n: Handle, count: u64, map: i32) -> i32 = "bmpv_input_list"
+    priv fn input_item(n: Handle, i: u64, key: std.ffi.CStr) -> Handle = "bmpv_input_item"
+    priv fn command_node(h: Handle, args: Handle, mut out: Slot) -> i32 = "mpv_command_node"
+    priv fn command_node_async(h: Handle, token: u64, args: Handle) -> i32 = "mpv_command_node_async"
+    priv fn set_node(h: Handle, name: std.ffi.CStr, format: i32, n: Handle) -> i32 = "mpv_set_property"
+    priv fn set_node_async(h: Handle, token: u64, name: std.ffi.CStr, format: i32, n: Handle) -> i32 = "mpv_set_property_async"
+    priv fn option_node(h: Handle, name: std.ffi.CStr, format: i32, n: Handle) -> i32 = "mpv_set_option"
+    priv fn delete(h: Handle, name: std.ffi.CStr) -> i32 = "mpv_del_property"
     priv fn resources(h: Handle) -> Option<Handle> = "bmpv_new"
     priv fn dispose(r: Handle) = "bmpv_destroy"
     priv fn renderer(r: Handle) -> i32 = "bmpv_renderer"

@@ -27,6 +27,7 @@ pub struct Config {
     video: bool = false
     software_rendering: bool = false
     options: Vec<(str, str)> = []
+    node_options: Vec<(str, Node)> = []
     network_timeout_seconds: u32 = 60
     network: Network = Network {}
 }
@@ -59,6 +60,13 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
     for (name, value) in config.options {
         provide { std.mem.Arena } {
             check(Native.option(h, cstring(name)?, cstring(value)?))?
+        }
+    }
+    for (name, value) in config.node_options {
+        provide { std.mem.Arena } {
+            let n = input(value)?
+            defer Native.input_free(n)
+            check(Native.option_node(h, cstring(name)?, 6, n))?
         }
     }
     if config.software_rendering {

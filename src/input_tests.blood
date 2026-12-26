@@ -1,0 +1,57 @@
+namespace mpv
+
+test "nested typed inputs survive the arena and can be deleted" {
+    provide { Native } {
+        let p = Player.open(node_options: [("volume", .Real(42.5))], audio_output: .Some("null"))?
+        defer Player.close(move p)
+        assert p.volume()? == 42.5
+        p.set_node("user-data/test", .Object([
+            ("items", .Array([.Integer(-3), .Flag(true), .Null, .Text("音楽")])),
+            ("blob", .Bytes([0u8, 255u8, 42u8])),
+        ]))?
+        let .Some(snapshot) = p.node("user-data/test")? else { assert false; return }
+        p.delete_property("user-data/test")?
+        let .Some(.Array(items)) = snapshot.field("items") else { assert false; return }
+        assert items[0] is .Integer(-3)
+        assert items[1] is .Flag(true)
+        assert items[2] is .Null
+        let .Text(text) = items[3] else { assert false; return }
+        assert text == "音楽"
+        let .Some(.Bytes(bytes)) = snapshot.field("blob") else { assert false; return }
+        assert bytes == [0u8, 255u8, 42u8]
+        let .Some(root) = p.node("user-data")? else { assert false; return }
+        assert root.field("test") is .None
+    }
+}
+
+test "named and positional commands plus asynchronous typed values" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let result = p.command_node(.Object([("_name", .Text("loadfile")), ("url", .Text(TRACK))]))?
+        assert result.field("playlist_entry_id") is .Some(.Integer(_))
+        p.set_node_async(90, "mute", .Flag(true))?
+        p.command_node_async(91, .Array([.Text("set"), .Text("volume"), .Text("18")]))?
+        let seen = 0u64
+        for _ in 0..50 {
+            match p.wait(100) {
+                .Some(.Reply { token: 90, result: .Ok(_) }) => seen = seen | 1,
+                .Some(.Reply { token: 91, result: .Ok(_) }) => seen = seen | 2,
+                _ => {},
+            }
+            if seen == 3 { break }
+        }
+        assert seen == 3 && p.muted()? && p.volume()? == 18.0
+    }
+}
+
+test "partial input trees are released on validation errors" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        for bad in [Node.Text("x\0y"), Node.Real(std.f64.from_bits(std.f64.INF)), Node.Unsupported(99)] {
+            let value = Node.Array([.Object([("data", .Bytes([1u8]))]), bad.clone()])
+            assert (try p.set_node("user-data/test", value)) is .Err(.InvalidArgument(_))
+        }
+    }
+}

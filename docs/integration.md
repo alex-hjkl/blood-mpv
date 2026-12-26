@@ -110,3 +110,25 @@ seek cursor. A scheme cannot be replaced or removed until player shutdown.
 Use this for bounded in-memory media. For a changing collection of files
 or a live source use ordinary files or URLs. The bridge does not dispatch
 arbitrary Blood closures on decoder threads.
+
+## Typed inputs
+
+Use `set_node` and `set_node_async` to preserve the value type. Use
+`delete_property` for removable keys such as entries under `user-data`.
+`Config.node_options` applies typed options after the string options.
+`command_node` returns the command result. Its asynchronous counterpart
+`command_node_async(token, args)` returns a reply through the usual event queue.
+
+```blood
+p.set_node("user-data/ui", .Object([("visible", .Flag(true))]))?
+let result = p.command_node(.Object([
+    ("_name", .Text("loadfile")),
+    ("url", .Text("track.flac")),
+]))?
+p.command_node_async(20, .Array([.Text("seek"), .Real(5.0), .Text("relative")]))?
+```
+
+Use arrays for positional arguments and objects with `_name` for named
+arguments. Accepted types depend on the command or property. Strings and keys
+reject embedded NUL. Use `.Bytes` for binary data. Non-finite real values,
+unsupported formats and nesting deeper than 64 are rejected before submission.
