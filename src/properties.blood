@@ -75,6 +75,7 @@ pub fn Player.entry_id(p: Player, index: u32) -> EntryId needs { Native } fails 
     }
 }
 
+@derive(Eq, Show)
 pub struct Metadata {
     title: Option<str>
     artist: Option<str>

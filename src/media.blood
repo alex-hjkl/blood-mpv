@@ -1,12 +1,36 @@
 namespace mpv
 
-@derive(Copy) pub enum ReplayGain { Off, Track, Album }
-@derive(Copy) pub enum Repeat { Off, One, All }
-@derive(Copy) pub enum TrackSelection { Auto, Off, Id(u32) }
+@derive(Copy, Eq, Show) pub enum ReplayGain { Off, Track, Album }
+@derive(Copy, Eq, Show) pub enum Repeat { Off, One, All }
+@derive(Copy, Eq, Show) pub enum TrackSelection { Auto, Off, Id(u32) }
+@derive(Copy, Eq, Show) pub enum TrackKind { Audio, Video, Subtitle, Unknown }
+
+@derive(Eq, Show)
+pub struct AudioDevice {
+    name: str
+    description: str
+}
+
+@derive(Eq, Show)
+pub struct Track {
+    id: u32
+    kind: TrackKind
+    title: Option<str>
+    language: Option<str>
+    codec: Option<str>
+    selected: bool
+    external: bool
+}
 
 pub fn Player.set_replaygain(p: Player, mode: ReplayGain) needs { Native } fails { Error } {
     let value = match mode { .Off => "no", .Track => "track", .Album => "album" }
     p.set_property("replaygain", value)?
+}
+
+pub fn Player.speed(p: Player) -> f64 needs { Native } fails { Error } {
+    let out = [0.0f64]
+    check(Native.number(p.handle, c"speed", FORMAT_DOUBLE, mut out))?
+    out[0]
 }
 
 pub fn Player.set_speed(p: Player, rate: f64) needs { Native } fails { Error } {
@@ -27,9 +51,63 @@ pub fn Player.unshuffle(p: Player) needs { Native } fails { Error } {
     p.command(["playlist-unshuffle"])?
 }
 
+pub fn Player.audio_device(p: Player) -> Option<str> needs { Native } fails { Error } {
+    p.property("audio-device")?
+}
+
 pub fn Player.set_audio_device(p: Player, device: str) needs { Native } fails { Error } {
     if device.len == 0 { fail .InvalidArgument("audio device") }
     p.set_property("audio-device", device)?
+}
+
+pub fn Player.audio_devices(p: Player) -> Vec<AudioDevice> needs { Native } fails { Error } {
+    let devices = Vec.new<AudioDevice>()
+    let .Some(.Array(items)) = p.node("audio-device-list")? else { return devices }
+    for item in items {
+        let .Some(name) = optional_field_str(item, "name") else { continue }
+        let description = optional_field_str(item, "description") ?? ""
+        devices.push(AudioDevice { name, description })
+    }
+    devices
+}
+
+priv fn optional_field_str(n: Node, key: str) -> Option<str> {
+    let .Some(field) = n.field(key) else { return .None }
+    let .Some(text) = field.as_str() else { return .None }
+    .Some(text.to_owned())
+}
+
+priv fn flag_field(n: Node, key: str) -> bool {
+    let .Some(field) = n.field(key) else { return false }
+    field.as_bool() ?? false
+}
+
+pub fn Player.tracks(p: Player) -> Vec<Track> needs { Native } fails { Error } {
+    let result = Vec.new<Track>()
+    let .Some(.Array(items)) = p.node("track-list")? else { return result }
+    for item in items {
+        let .Some(id_node) = item.field("id") else { continue }
+        let .Some(raw_id) = id_node.as_i64() else { continue }
+        if raw_id <= 0 { continue }
+        let kind: TrackKind = if item.field("type") is .Some(t) {
+            match t.as_str() ?? "" {
+                "audio" => .Audio,
+                "video" => .Video,
+                "sub" => .Subtitle,
+                _ => .Unknown,
+            }
+        } else { .Unknown }
+        result.push(Track {
+            id: raw_id.to_u32(),
+            kind,
+            title: optional_field_str(item, "title"),
+            language: optional_field_str(item, "lang"),
+            codec: optional_field_str(item, "codec"),
+            selected: flag_field(item, "selected"),
+            external: flag_field(item, "external"),
+        })
+    }
+    result
 }
 
 priv fn select_track(p: Player, name: str, track: TrackSelection) needs { Native } fails { Error } {

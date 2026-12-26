@@ -31,14 +31,6 @@ pub fn Player.register_memory(mut p: Player, scheme: str, data: [u8]) needs { Na
     }
 }
 
-pub fn Player.audio_devices(p: Player) -> Option<Node> needs { Native } fails { Error } {
-    p.node("audio-device-list")?
-}
-
-pub fn Player.tracks(p: Player) -> Option<Node> needs { Native } fails { Error } {
-    p.node("track-list")?
-}
-
 priv fn validate_scheme(scheme: str) fails { Error } {
     if scheme.len == 0 { fail .InvalidArgument("empty scheme") }
     for i in 0..scheme.len {

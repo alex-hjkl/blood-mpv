@@ -156,7 +156,7 @@ pub fn Player.continue_hook(mut p: Player, id: HookId) needs { Native } fails { 
 }
 
 /// Filter optional notifications. Never mask hooks, shutdown or request replies.
-@derive(Copy) pub enum Notification {
+@derive(Copy, Eq, Show) pub enum Notification {
     StartFile, EndFile, FileLoaded, Message, VideoReconfigured, AudioReconfigured, Seek, PlaybackRestart
 }
 

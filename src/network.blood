@@ -1,5 +1,6 @@
 namespace mpv
 
+@derive(Eq, Show)
 pub enum Cache {
     Auto
     Off

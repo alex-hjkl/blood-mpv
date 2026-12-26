@@ -9,7 +9,7 @@ priv struct Connection {
     hooks: Vec<HookId> = []
 }
 
-@derive(Copy) pub enum ClientKind { Strong, Weak }
+@derive(Copy, Eq, Show) pub enum ClientKind { Strong, Weak }
 
 pub fn Player.client_id(p: Player) -> ClientId needs { Native } {
     ClientId { raw: Native.client_id(p.handle) }

@@ -41,7 +41,8 @@ test "embedded software rendering from a custom seekable stream" {
             assert buffer[0] == 0xdecafbadu32
             assert buffer[end] == 0xdecafbadu32
         }
-        assert p.tracks()? is .Some(.Array(_))
+        let tracks = p.tracks()?
+        assert tracks.len() == 1 && tracks[0].kind == .Video && tracks[0].id == 1
     }
 }
 
@@ -49,7 +50,8 @@ test "audio device list and invalid command inputs" {
     provide { Native } {
         let p = silent()?
         defer Player.close(move p)
-        assert p.audio_devices()? is .Some(.Array(_))
+        let devices = p.audio_devices()?
+        assert devices.len() > 0 && devices[0].name.len > 0
         assert (try p.command([])) is .Err(.InvalidArgument(_))
         assert (try p.command_async(0, ["loadfile", "bad\0path"])) is .Err(.InvalidArgument(_))
         assert (try p.set_property("pause", "yes\0no")) is .Err(.InvalidArgument(_))

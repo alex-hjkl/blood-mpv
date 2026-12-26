@@ -1,7 +1,7 @@
 # Commands, events and embedded playback
 
 All methods below use the same linear player and `mpv.Native` service.
-See the [asynchronous example](../examples/async.blood) and the
+See the [asynchronous example](../examples/requests.blood) and the
 [headless rendering test](../src/integration_tests.blood).
 
 ## Commands and properties
@@ -26,9 +26,11 @@ Owned snapshots remain valid after further events, queue edits and player
 shutdown. Decoding rejects malformed UTF-8 and nesting beyond 64 levels.
 For large or frequently changing properties prefer individual subproperties.
 
-`audio_devices()?` and `tracks()?` read the device and track arrays.
-Call `observe_node(42, "audio-device-list")?` to follow device changes.
-Use the device's `name` field for selection. The `description` is for display.
+`audio_devices()?` and `tracks()?` return typed `Vec<AudioDevice>` and
+`Vec<Track>` lists. Use `p.node("audio-device-list")?` or `p.node("track-list")?`
+if you need additional mpv-specific fields. Call
+`observe_node(42, "audio-device-list")?` to follow device changes.
+Pass `device.name` to `set_audio_device` and show `device.description` in UI.
 Changes to `audio-device` and `current-ao` can be observed separately.
 
 ## Nonblocking requests

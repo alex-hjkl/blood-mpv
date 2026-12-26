@@ -23,8 +23,8 @@ priv fn check(code: i32) needs { Native } fails { Error } {
     }
 }
 
-@derive(Copy) pub enum Gapless { Off, Compatible, Always }
-@derive(Copy) pub enum Renderer { None, Software, OpenGL }
+@derive(Copy, Eq, Show) pub enum Gapless { Off, Compatible, Always }
+@derive(Copy, Eq, Show) pub enum Renderer { None, Software, OpenGL }
 
 @repr(transparent) @derive(Copy, Eq, Show)
 pub struct EntryId { priv raw: i64 }

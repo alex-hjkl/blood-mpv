@@ -31,6 +31,13 @@ pub fn Player.remove(p: Player, index: u32) needs { Native } fails { Error } {
     p.command(["playlist-remove", arg])?
 }
 
+/// Move entry `from` to before entry `to`.
+pub fn Player.move_entry(p: Player, from: u32, to: u32) needs { Native } fails { Error } {
+    let src = "$from"
+    let dst = "$to"
+    p.command(["playlist-move", src, dst])?
+}
+
 /// Remove everything except the playing entry.
 pub fn Player.clear_queue(p: Player) needs { Native } fails { Error } {
     p.command(["playlist-clear"])?
