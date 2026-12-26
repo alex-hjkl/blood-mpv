@@ -1,0 +1,67 @@
+namespace mpv
+
+test "owned nested nodes survive playlist edits" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.append(TRACK)?
+        let list = p.node("playlist")?
+        p.clear_queue()?
+        let .Some(.Array(items)) = list else { assert false; return }
+        assert items.len() == 1
+        let .Object(fields) = items[0] else { assert false; return }
+        for (key, value) in fields {
+            if key == "filename" {
+                let .Text(path) = value else { assert false; return }
+                assert path.ends_with(TRACK)
+                return
+            }
+        }
+        assert false
+    }
+}
+
+test "async commands, properties, errors and logs" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.request_logs("debug")?
+        p.get_async(1, "pause")?
+        p.set_async(2, "volume", "25")?
+        p.command_async(3, ["loadfile", TRACK, "replace"])?
+        p.get_async(4, "invalid-property")?
+        let seen = 0u64
+        for _ in 0..500 {
+            match p.wait(50) {
+                .Some(.Reply { token: 1, result: .Ok(.Flag(true)) }) => seen = seen | 1,
+                .Some(.Reply { token: 2, result: .Ok(_) }) => seen = seen | 2,
+                .Some(.Reply { token: 3, result: .Ok(_) }) => seen = seen | 4,
+                .Some(.Reply { token: 4, result: .Err(.NativeFailure { code: -8, .. }) }) => seen = seen | 8,
+                .Some(.Log { text, .. }) if text.len > 0 => seen = seen | 16,
+                .Some(.Reply { .. }) => { assert false; return },
+                _ => {},
+            }
+            if seen == 31 { break }
+        }
+        assert seen == 31
+        assert p.volume()? == 25.0
+        p.abort_command(3)
+    }
+}
+
+test "structured command result and observed snapshot" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let result = p.command_result(["loadfile", TRACK, "replace"])?
+        assert result.field("playlist_entry_id") is .Some(.Integer(_))
+        p.observe_node(55, "pause")?
+        for _ in 0..50 {
+            if p.wait(50) is .Some(.Value { token: 55, result: .Ok(.Flag(true)) }) {
+                p.unobserve(55)?
+                return
+            }
+        }
+        assert false
+    }
+}

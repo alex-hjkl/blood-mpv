@@ -1,0 +1,103 @@
+namespace mpv
+
+// MPV_ERROR_PROPERTY_UNAVAILABLE is normal while idle or opening a stream.
+priv const UNAVAILABLE: i32 = -10
+
+/// Read an mpv property as owned UTF-8. Unknown properties still fail.
+pub fn Player.property(p: Player, name: str) -> Option<str> needs { Native } fails { Error } {
+    let value: Option<std.ffi.CStr> = .None
+    let code = provide { std.mem.Arena } {
+        Native.get(p.handle, cstring(name)?, 1, mut value)
+    }
+    if code == UNAVAILABLE { return .None }
+    check(code)?
+    let .Some(s) = value else { return .None }
+    defer Native.free(s)
+    try { .Some(s.to_str()?) } catch { std.Malformed { .. } => fail .InvalidUtf8 }
+}
+
+priv fn number(p: Player, name: std.ffi.CStr) -> Option<f64> needs { Native } fails { Error } {
+    let out = [0.0f64]
+    let code = Native.number(p.handle, name, 5, mut out)
+    if code == UNAVAILABLE { return .None }
+    check(code)?
+    .Some(out[0])
+}
+
+priv fn integer(p: Player, name: std.ffi.CStr) -> i64 needs { Native } fails { Error } {
+    let out = [0i64]
+    check(Native.integer(p.handle, name, 4, mut out))?
+    out[0]
+}
+
+priv fn flag(p: Player, name: std.ffi.CStr) -> bool needs { Native } fails { Error } {
+    let out = [0i32]
+    check(Native.flag(p.handle, name, 3, mut out))?
+    out[0] != 0
+}
+
+pub fn Player.paused(p: Player) -> bool needs { Native } fails { Error } { flag(p, c"pause")? }
+pub fn Player.muted(p: Player) -> bool needs { Native } fails { Error } { flag(p, c"mute")? }
+
+/// True when playback has stalled waiting for the demuxer cache.
+pub fn Player.buffering(p: Player) -> bool needs { Native } fails { Error } {
+    flag(p, c"paused-for-cache")?
+}
+
+pub fn Player.seekable(p: Player) -> bool needs { Native } fails { Error } {
+    flag(p, c"seekable")?
+}
+
+pub fn Player.volume(p: Player) -> f64 needs { Native } fails { Error } {
+    let out = [0.0f64]
+    check(Native.number(p.handle, c"volume", 5, mut out))?
+    out[0]
+}
+
+pub fn Player.position(p: Player) -> Option<f64> needs { Native } fails { Error } {
+    number(p, c"time-pos")?
+}
+
+pub fn Player.duration(p: Player) -> Option<f64> needs { Native } fails { Error } {
+    number(p, c"duration")?
+}
+
+pub fn Player.playlist_count(p: Player) -> i64 needs { Native } fails { Error } {
+    integer(p, c"playlist-count")?
+}
+
+pub fn Player.playlist_index(p: Player) -> Option<i64> needs { Native } fails { Error } {
+    let index = integer(p, c"playlist-pos")?
+    if index < 0 { .None } else { .Some(index) }
+}
+
+/// Stable for the lifetime of the entry, even when other entries are removed.
+pub fn Player.entry_id(p: Player, index: u32) -> i64 needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        integer(p, cstring("playlist/$index/id")?)?
+    }
+}
+
+pub struct Metadata {
+    title: Option<str>
+    artist: Option<str>
+    album: Option<str>
+}
+
+/// Missing tag keys can return MPV_ERROR_PROPERTY_NOT_FOUND even when
+/// the metadata map itself is available.
+pub fn Player.tag(p: Player, key: str) -> Option<str> needs { Native } fails { Error } {
+    try { p.property("metadata/by-key/$key")? } catch {
+        Error.NativeFailure { code: -8, .. } => .None,
+        _ => ?,
+    }
+}
+
+/// Independent reads, so a track change can occur between fields.
+pub fn Player.metadata(p: Player) -> Metadata needs { Native } fails { Error } {
+    Metadata {
+        title: p.tag("title")?,
+        artist: p.tag("artist")?,
+        album: p.tag("album")?,
+    }
+}

@@ -1,0 +1,83 @@
+namespace mpv
+
+test "media settings and repeat transitions" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.set_replaygain(.Album)?
+        assert p.property("replaygain")? == .Some("album")
+        p.set_speed(1.25)?
+        assert number(p, c"speed")? == .Some(1.25)
+        p.set_repeat(.One)?
+        assert p.property("loop-file")? == .Some("inf")
+        p.set_repeat(.All)?
+        assert p.property("loop-file")? == .Some("no")
+        assert p.property("loop-playlist")? == .Some("inf")
+        p.set_repeat(.Off)?
+        assert p.property("loop-playlist")? == .Some("no")
+        p.set_audio_device("auto")?
+        p.set_audio_track(.Auto)?
+        p.set_video_track(.Off)?
+        p.set_subtitle_track(.Off)?
+        p.append(TRACK)?
+        p.append(TRACK)?
+        let first = p.entry_id(0)?
+        p.shuffle()?
+        p.unshuffle()?
+        assert p.entry_id(0)? == first
+    }
+}
+
+test "media filters preserve independent settings" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.set_audio_filters("@base:lavfi=[anull]")?
+        p.set_normalization(true)?
+        p.set_equalizer(100.0, 3.0, 1.0)?
+        p.set_equalizer(500.0, -2.0, 1.0)?
+        let chain = p.property("af")? ?? ""
+        assert chain.contains("@bloodnorm")
+        assert chain.contains("@bloodeq")
+        assert !chain.contains("f=100")
+        p.clear_equalizer()?
+        p.set_normalization(false)?
+        let remaining = p.property("af")? ?? ""
+        assert remaining.contains("@base")
+        assert !remaining.contains("@blood")
+        p.set_audio_filters("")?
+    }
+}
+
+test "media invalid arguments" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert (try p.set_speed(0.0)) is .Err(.InvalidArgument(_))
+        assert (try p.set_audio_track(.Id(0))) is .Err(.InvalidArgument(_))
+        assert (try p.set_audio_device("")) is .Err(.InvalidArgument(_))
+        assert (try p.add_subtitle("", true)) is .Err(.InvalidArgument(_))
+        assert (try p.set_equalizer(440.0, 1.0, 0.0)) is .Err(.InvalidArgument(_))
+    }
+}
+
+test "media external subtitles and track IDs during playback" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.load(TRACK)?
+        let loaded = false
+        for _ in 0..50 {
+            if p.wait(100) is .Some(.FileLoaded) {
+                loaded = true
+                break
+            }
+        }
+        assert loaded
+        p.set_audio_track(.Id(1))?
+        p.add_subtitle("memory://1\n00:00:00,000 --> 00:00:01,000\nhello world\n\n", true)?
+        assert p.property("sid")? == .Some("1")
+        p.set_subtitle_track(.Off)?
+        assert p.property("sid")? == .Some("no")
+    }
+}

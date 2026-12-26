@@ -1,0 +1,224 @@
+namespace mpv
+
+priv const TRACK: str = "fixtures/a ; b.wav"
+
+priv fn silent() -> Player needs { Native } fails { Error } {
+    Player.open(audio_output: .Some("null"), paused: true)?
+}
+
+test "client ABI prefixes on 64-bit targets" {
+    assert std.mem.size_of<Header>() == 24
+    assert std.mem.size_of<Start>() == 8
+    assert std.mem.size_of<End>() == 16
+}
+
+test "idle controls, optional properties and native errors" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert p.paused()?
+        p.toggle_pause()?
+        assert !p.paused()?
+        p.set_muted(true)?
+        assert p.muted()?
+        p.set_volume(37.5)?
+        assert p.volume()? == 37.5
+        assert p.position()? is .None
+        assert p.duration()? is .None
+        assert p.playlist_count()? == 0
+        assert p.playlist_index()? is .None
+        assert p.property("mpv-version")? is .Some(_)
+        let result = try p.property("no-such-property")
+        assert result is .Err(.NativeFailure { code: -8, .. })
+    }
+}
+
+test "reject invalid input before touching playback" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert (try p.load("")) is .Err(.InvalidArgument(_))
+        assert (try p.append("a\0b")) is .Err(.InvalidArgument(_))
+        assert (try p.seek_to(-1.0)) is .Err(.InvalidArgument(_))
+        assert (try p.seek_by(std.f64.from_bits(std.f64.INF))) is .Err(.InvalidArgument(_))
+        assert (try p.set_volume(std.f64.from_bits(0x7ff8000000000000))) is .Err(.InvalidArgument(_))
+        assert (try p.set_volume(-0.1)) is .Err(.InvalidArgument(_))
+        assert p.playlist_count()? == 0
+    }
+}
+
+test "playlist editing retains stable IDs" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.append(TRACK)?
+        p.append(TRACK)?
+        let second = p.entry_id(1)?
+        assert p.entry_id(0)? != second
+        p.remove(0)?
+        assert p.entry_id(0)? == second
+        p.clear_queue()?
+        assert p.playlist_count()? == 0
+    }
+}
+
+test "two queued tracks start and finish in order with owned metadata" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.load(TRACK)?
+        p.append(TRACK)?
+        let ids = [p.entry_id(0)?, p.entry_id(1)?]
+        let started = 0u64
+        let ended = 0u64
+        let loaded = 0u64
+        let title: Option<str> = .None
+        for _ in 0..80 {
+            let .Some(event) = p.wait(100) else { continue }
+            match event {
+                .StartFile(id) => {
+                    assert id == ids[started]
+                    started += 1
+                },
+                .FileLoaded => {
+                    if loaded == 0 {
+                        assert p.tag("unknown")? is .None
+                        let tags = p.metadata()?
+                        assert tags.artist == .Some("Artist")
+                        assert tags.album == .Some("Record")
+                        title = move tags.title
+                        assert p.duration()? is .Some(_)
+                        p.set_paused(false)?
+                    }
+                    loaded += 1
+                },
+                .EndFile { id, reason } => {
+                    assert reason is .Eof
+                    assert id == ids[ended]
+                    ended += 1
+                    if ended == 2 { break }
+                },
+                _ => {},
+            }
+        }
+        assert started == 2 && loaded == 2 && ended == 2
+        assert title == .Some("Café ; $$test")
+    }
+}
+
+test "load accepts a missing file and reports failure asynchronously" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.load("fixtures/does-not-exist.wav")?
+        let id = p.entry_id(0)?
+        for _ in 0..30 {
+            if p.wait(100) is .Some(.EndFile { id: actual, reason: .Failed { code, message } }) {
+                assert id == actual && code < 0 && message.len > 0
+                return
+            }
+        }
+        assert false
+    }
+}
+
+test "observe, drain, change and unsubscribe" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let token = 0x123456789abcdef0u64
+        p.observe(token, "pause")?
+        for expected in [true, false] {
+            let notified = false
+            for _ in 0..20 {
+                if p.wait(100) is .Some(.Changed(actual)) {
+                    assert actual == token
+                    assert p.paused()? == expected
+                    notified = true
+                    break
+                }
+            }
+            assert notified
+            if expected { p.set_paused(false)? }
+        }
+        p.unobserve(token)?
+        p.set_paused(true)?
+        for _ in 0..20 {
+            let .Some(event) = p.poll() else { return }
+            assert !(event is .Changed(_))
+        }
+        assert false
+    }
+}
+
+test "paused seeks, queue navigation, stop" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.append(TRACK)?
+        p.append(TRACK)?
+        p.play_index(0)?
+        await_restart(mut p)?
+        assert p.playlist_index()? == .Some(0)
+        p.next()?
+        await_restart(mut p)?
+        assert p.playlist_index()? == .Some(1)
+        p.previous()?
+        await_restart(mut p)?
+        assert p.playlist_index()? == .Some(0)
+        assert p.seekable()? && !p.buffering()?
+        p.seek_to(0.3)?
+        await_restart(mut p)?
+        let position = p.position()? ?? -1.0
+        assert position > 0.25 && position < 0.35
+        p.seek_by(-0.1)?
+        await_restart(mut p)?
+        let after = p.position()? ?? -1.0
+        assert after > 0.15 && after < 0.25
+        p.stop()?
+        for _ in 0..40 {
+            if p.wait(100) is .Some(.EndFile { reason: .Stopped, .. }) { return }
+        }
+        assert false
+    }
+}
+
+@derive(Copy) priv struct Timeout {}
+
+priv fn await_restart(mut p: Player) needs { Native } fails { Timeout } {
+    for _ in 0..40 {
+        if p.wait(100) is .Some(.PlaybackRestart) { return }
+    }
+    fail Timeout {}
+}
+
+test "failed configuration releases the uninitialized handle" {
+    provide { Native } {
+        for _ in 0..3 {
+            let rejected = try {
+                let p = Player.open(audio_output: .Some("null\0bad"))?
+                Player.close(move p)
+                false
+            } catch {
+                Error.InvalidArgument(_) => true,
+                _ => ?,
+            }
+            assert rejected
+        }
+    }
+}
+
+test "gapless configuration and independent players" {
+    provide { Native } {
+        let a = silent()?
+        defer Player.close(move a)
+        let b = Player.open(audio_output: .Some("null"), gapless: .Always, prefetch: false)?
+        defer Player.close(move b)
+        assert a.property("tls-verify")? == .Some("yes")
+        assert a.property("gapless-audio")? == .Some("weak")
+        assert b.property("gapless-audio")? == .Some("yes")
+        assert a.property("prefetch-playlist")? == .Some("yes")
+        assert b.property("prefetch-playlist")? == .Some("no")
+        assert a.paused()? && !b.paused()?
+    }
+}

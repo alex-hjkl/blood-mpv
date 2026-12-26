@@ -1,0 +1,83 @@
+namespace mpv
+
+// mpv_command consumes a NULL-terminated argv synchronously. All addresses
+// point into this arena until it returns, including the final dynamic argument.
+priv fn command(p: Player, args: [view str]) needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        let argv = Vec.new<u64>()
+        for arg in args { argv.push(cstring(arg)?.as_ptr()) }
+        argv.push(0)
+        check(Native.command(p.handle, argv.view_of()))?
+    }
+}
+
+/// Replace the playlist. Wait for FileLoaded or EndFile to learn the outcome.
+pub fn Player.load(p: Player, source: str) needs { Native } fails { Error } {
+    if source.len == 0 { fail .InvalidArgument("empty source") }
+    command(p, ["loadfile", source, "replace"])?
+}
+
+/// Queue without interrupting playback or starting an idle player.
+pub fn Player.append(p: Player, source: str) needs { Native } fails { Error } {
+    if source.len == 0 { fail .InvalidArgument("empty source") }
+    command(p, ["loadfile", source, "append"])?
+}
+
+pub fn Player.play_index(p: Player, index: u32) needs { Native } fails { Error } {
+    let arg = "$index"
+    command(p, ["playlist-play-index", arg])?
+}
+
+pub fn Player.remove(p: Player, index: u32) needs { Native } fails { Error } {
+    let arg = "$index"
+    command(p, ["playlist-remove", arg])?
+}
+
+/// Remove everything except the playing entry.
+pub fn Player.clear_queue(p: Player) needs { Native } fails { Error } {
+    command(p, ["playlist-clear"])?
+}
+
+pub fn Player.next(p: Player) needs { Native } fails { Error } {
+    command(p, ["playlist-next"])?
+}
+
+pub fn Player.previous(p: Player) needs { Native } fails { Error } {
+    command(p, ["playlist-prev"])?
+}
+
+pub fn Player.stop(p: Player) needs { Native } fails { Error } {
+    command(p, ["stop"])?
+}
+
+pub fn Player.set_paused(p: Player, paused: bool) needs { Native } fails { Error } {
+    check(Native.set(p.handle, c"pause", yes_no(paused)))?
+}
+
+pub fn Player.toggle_pause(p: Player) needs { Native } fails { Error } {
+    command(p, ["cycle", "pause"])?
+}
+
+pub fn Player.set_muted(p: Player, muted: bool) needs { Native } fails { Error } {
+    check(Native.set(p.handle, c"mute", yes_no(muted)))?
+}
+
+/// Percent of nominal volume. mpv enforces its configured upper limit.
+pub fn Player.set_volume(p: Player, percent: f64) needs { Native } fails { Error } {
+    if !percent.is_finite() || percent < 0.0 { fail .InvalidArgument("volume") }
+    provide { std.mem.Arena } {
+        check(Native.set(p.handle, c"volume", cstring("$percent")?))?
+    }
+}
+
+pub fn Player.seek_to(p: Player, seconds: f64) needs { Native } fails { Error } {
+    if !seconds.is_finite() || seconds < 0.0 { fail .InvalidArgument("position") }
+    let arg = "$seconds"
+    command(p, ["seek", arg, "absolute+exact"])?
+}
+
+pub fn Player.seek_by(p: Player, seconds: f64) needs { Native } fails { Error } {
+    if !seconds.is_finite() { fail .InvalidArgument("offset") }
+    let arg = "$seconds"
+    command(p, ["seek", arg, "relative+exact"])?
+}

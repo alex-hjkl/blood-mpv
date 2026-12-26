@@ -1,0 +1,38 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      BLOOD_NO_VERDICT_CACHE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.24
+      - name: Install libmpv
+        run: |
+          brew install mpv
+          lib="$(brew --prefix mpv)/lib"
+          grep '^Version:' "$lib/pkgconfig/mpv.pc"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "PKG_CONFIG_PATH=$lib/pkgconfig" >> "$GITHUB_ENV"
+            echo "CPATH=$(brew --prefix mpv)/include" >> "$GITHUB_ENV"
+            echo "LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
+            echo "LD_LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
+          fi
+      - run: blood check && blood lint
+      - run: blood test --timeout 30
+      - run: blood test --release --timeout 30
+      - if: runner.os == 'macOS'
+        run: blood test --asan --timeout 30 && blood test --ubsan --timeout 30
+      - run: sh tests/wakeup.sh
+      - run: python3 tests/stream.py
+      - run: sh tests/package.sh

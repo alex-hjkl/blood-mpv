@@ -1,0 +1,48 @@
+namespace mpv
+
+test "embedded software rendering from a custom seekable stream" {
+    provide { Native } {
+        let p = Player.open(software_rendering: true, paused: true, audio_output: .Some("null"))?
+        defer Player.close(move p)
+        let fd = p.wakeup_handle()?
+        assert fd == p.wakeup_handle()?
+        p.acknowledge_wakeup()
+        let pixels = Vec.filled(64 * 64, 0u32)
+        assert (try p.render(65, 64, mut pixels.view_of_mut())) is .Err(_)
+        let ppm = "P6\n16 16\n255\n"
+        for _ in 0..256 { ppm.push("z!!") }
+        let bytes: [u8] = ppm
+        p.register_memory("paint", bytes)?
+        assert (try p.register_memory("paint", bytes)) is .Err(_)
+        assert (try p.register_memory("bad:", bytes)) is .Err(.InvalidArgument(_))
+        p.load("paint://test.ppm")?
+        let rendered = false
+        for _ in 0..100 {
+            p.acknowledge_wakeup()
+            if p.wait(30) is .Some(.EndFile { .. }) { break }
+            if p.frame_pending() {
+                p.render(64, 64, mut pixels.view_of_mut())?
+                let center = pixels[32 * 64 + 32]
+                let red = (center >> 16) & 255
+                if red > 100 && red < 140 && (center & 255) < 55 {
+                    rendered = true
+                    break
+                }
+            }
+        }
+        assert rendered
+        assert p.tracks()? is .Some(.Array(_))
+    }
+}
+
+test "audio device list and invalid command inputs" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert p.audio_devices()? is .Some(.Array(_))
+        assert (try p.command([])) is .Err(.InvalidArgument(_))
+        assert (try p.command_async(0, ["loadfile", "bad\0path"])) is .Err(.InvalidArgument(_))
+        assert (try p.set_property("pause", "yes\0no")) is .Err(.InvalidArgument(_))
+        assert !p.frame_pending()
+    }
+}

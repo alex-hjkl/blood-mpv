@@ -1,0 +1,44 @@
+namespace mpv
+
+test "reject header injection and malformed bearer credentials" {
+    for name in ["", "Bad Name", "A:B", "A\r\nX", "Bad\0"] {
+        assert (try validate_header(name, "value")) is .Err(.InvalidArgument(_))
+    }
+    for value in ["a\rb", "a\nb", "a\0b", "a\\"] {
+        assert (try validate_header("X-Test", value)) is .Err(.InvalidArgument(_))
+    }
+    for token in ["", "=abc", "a=b", "a b", "a,b", "a\nX:b"] {
+        assert (try validate_bearer(token)) is .Err(.InvalidArgument(_))
+    }
+}
+
+test "cache modes and buffering properties" {
+    provide { Native } {
+        for mode in [Cache.Off, Cache.Memory, Cache.Disk { directory: .Some("/tmp") }] {
+            let config = Config { network: Network {
+                cache: mode.clone(), cache_seconds: .Some(20),
+                max_bytes: .Some(8388608), max_back_bytes: .Some(1048576),
+            } }
+            let p = Player.open(config)?
+            defer Player.close(move p)
+            assert p.property("cache")? == if mode is .Off { .Some("no") } else { .Some("yes") }
+            assert p.property("cache-on-disk")? == if mode is .Disk { .. } { .Some("yes") } else { .Some("no") }
+            assert p.buffered_seconds()? is .None
+            assert p.buffered_until()? is .None
+            let percent = p.buffering_percent()? ?? 0.0
+            assert percent >= 0.0 && percent <= 100.0
+            assert (p.cache_bytes_per_second()? ?? 0.0) >= 0.0
+        }
+    }
+}
+
+test "bearer token conflicts with explicit Authorization regardless of case" {
+    provide { Native } {
+        let config = Config { network: Network {
+            headers: [("aUtHoRiZaTiOn", "Basic abc")], bearer_token: .Some("xyz"),
+        } }
+        let .Some(h) = Native.create() else { fail Error.CreationFailed }
+        defer Native.destroy(h)
+        assert (try configure_network(h, config.network)) is .Err(.InvalidArgument(_))
+    }
+}

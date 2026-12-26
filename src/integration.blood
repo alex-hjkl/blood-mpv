@@ -1,0 +1,45 @@
+namespace mpv
+
+/// Borrow a readable descriptor (Windows manual-reset event HANDLE).
+/// Remove from the event loop before closing the player. Never close it yourself.
+pub fn Player.wakeup_handle(mut p: Player) -> i64 needs { Native } fails { Error } {
+    let fd = Native.wakeup(p.resources)
+    if fd == -1 { fail .CreationFailed }
+    fd
+}
+
+/// Clear readiness BEFORE draining poll() and checking frame_pending().
+pub fn Player.acknowledge_wakeup(mut p: Player) needs { Native } {
+    Native.ack(p.resources)
+}
+
+pub fn Player.frame_pending(mut p: Player) -> bool needs { Native } {
+    Native.update(p.resources) != 0
+}
+
+/// Render into a tightly packed BGRX buffer. Ignore the fourth byte.
+pub fn Player.render(mut p: Player, width: u32, height: u32, mut pixels: [u32]) needs { Native } fails { Error } {
+    check(Native.render(p.resources, width, height, mut pixels))?
+}
+
+/// Register one immutable, seekable source per scheme for the player's lifetime.
+pub fn Player.register_memory(mut p: Player, scheme: str, data: [u8]) needs { Native } fails { Error } {
+    if scheme.len == 0 || data.len == 0 { fail .InvalidArgument("empty scheme or stream") }
+    for i in 0..scheme.len {
+        let b = std.text.byte(scheme, i)
+        if b >= 97 && b <= 122 { continue }
+        if i > 0 && ((b >= 48 && b <= 57) || b == 45) { continue }
+        fail .InvalidArgument("invalid scheme")
+    }
+    provide { std.mem.Arena } {
+        check(Native.register(p.resources, cstring(scheme)?, data))?
+    }
+}
+
+pub fn Player.audio_devices(p: Player) -> Option<Node> needs { Native } fails { Error } {
+    p.node("audio-device-list")?
+}
+
+pub fn Player.tracks(p: Player) -> Option<Node> needs { Native } fails { Error } {
+    p.node("track-list")?
+}

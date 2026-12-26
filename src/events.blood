@@ -1,0 +1,105 @@
+namespace mpv
+
+@derive(Show)
+pub enum EndReason {
+    Eof
+    Stopped
+    Quit
+    Failed { code: i32, message: str }
+    Redirect
+    Unknown(i32)
+}
+
+@derive(Show)
+pub enum Event {
+    Shutdown
+    Log { prefix: str, level: str, text: str }
+    Reply { token: u64, result: Result<Node, Error> }
+    StartFile(i64)
+    FileLoaded
+    EndFile { id: i64, reason: EndReason }
+    AudioReconfigured
+    VideoReconfigured
+    Seek
+    PlaybackRestart
+    Changed(u64)
+    Value { token: u64, result: Result<Node, Error> }
+    QueueOverflow
+    Other(i32)
+}
+
+/// Subscribe to invalidations. Use a distinct token for each property and
+/// reread its current value on Changed. mpv can coalesce multiple updates.
+pub fn Player.observe(p: Player, token: u64, name: str) needs { Native } fails { Error } {
+    provide { std.mem.Arena } {
+        check(Native.observe(p.handle, token, cstring(name)?, 0))?
+    }
+}
+
+pub fn Player.unobserve(p: Player, token: u64) needs { Native } fails { Error } {
+    check(Native.unobserve(p.handle, token))?
+}
+
+priv fn end_reason(end: End) -> EndReason needs { Native } {
+    match end.reason {
+        0 => .Eof,
+        2 => .Stopped,
+        3 => .Quit,
+        4 => .Failed { code: end.error, message: Native.describe(end.error).to_str() ?? "unknown error" },
+        5 => .Redirect,
+        other => .Unknown(other),
+    }
+}
+
+/// Read one event without blocking.
+pub fn Player.poll(mut p: Player) -> Option<Event> needs { Native } {
+    p.wait(0)
+}
+
+/// Wait up to timeout_ms milliseconds. The exclusive borrow covers both
+/// mpv_wait_event and the copy, since the next wait invalidates its result.
+pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Native } {
+    let raw = Native.wait(p.handle, timeout_ms.to_f64() / 1000.0)
+    let e = Header { kind: 0, error: 0, token: 0, data: 0 }
+    let _ = Native.copy(mut e, raw, std.ffi.CSize.from_u64(std.mem.size_of<Header>()))
+    if e.kind == 0 { return .None }
+    let event: Event = match e.kind {
+        1 => .Shutdown,
+        2 => .Log {
+            prefix: Native.log(raw, 0).to_str() ?? "<invalid UTF-8>",
+            level: Native.log(raw, 1).to_str() ?? "unknown",
+            text: Native.log(raw, 2).to_str() ?? "<invalid UTF-8>",
+        },
+        3 | 4 | 5 => .Reply { token: e.token, result: try reply(raw, e.error) },
+        6 if e.data != 0 => {
+            let start = Start { id: 0 }
+            let _ = Native.copy_start(mut start, Handle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<Start>()))
+            .StartFile(start.id)
+        },
+        7 if e.data != 0 => {
+            let end = End { reason: 0, error: 0, id: 0 }
+            let _ = Native.copy_end(mut end, Handle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<End>()))
+            .EndFile { id: end.id, reason: end_reason(end) }
+        },
+        8 => .FileLoaded,
+        17 => .VideoReconfigured,
+        18 => .AudioReconfigured,
+        20 => .Seek,
+        21 => .PlaybackRestart,
+        22 => {
+            let n = Slot {}
+            if Native.reply(raw, mut n) == 0 { .Changed(e.token) }
+            else { .Value { token: e.token, result: try decode(n, 0) } }
+        },
+        24 => .QueueOverflow,
+        other => .Other(other),
+    }
+    .Some(event)
+}
+
+priv fn reply(raw: Handle, code: i32) -> Node needs { Native } fails { Error } {
+    check(code)?
+    let n = Slot {}
+    if Native.reply(raw, mut n) == 0 { return .Null }
+    decode(n, 0)?
+}

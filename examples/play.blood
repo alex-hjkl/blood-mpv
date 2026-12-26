@@ -1,0 +1,54 @@
+namespace examples.play
+
+/// Queue all sources before unpausing, so even a short first track has a successor.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try { provide { mpv.Native } { play()? } } catch {
+        error => {
+            std.sys.Stdio.eprintln("$error")
+            1
+        }
+    }
+}
+
+priv fn play() -> u8 needs { std.sys.Env, std.sys.Stdio, mpv.Native } fails { mpv.Error } {
+    let silent = std.sys.Env.arg(0) == .Some("--silent")
+    let first = if silent { 1u64 } else { 0u64 }
+    let .Some(source) = std.sys.Env.arg(first) else {
+        std.sys.Stdio.eprintln("usage: play [--silent] FILE_OR_URL ...")
+        return 2
+    }
+    let config = mpv.Config { paused: true }
+    if silent { config.audio_output = .Some("null") }
+    if std.sys.Env.var("MPV_PLAY_BEARER") is .Some(token) {
+        config.network.bearer_token = .Some(token)
+        config.network.headers = [("X-Player", "Blood, mpv")]
+    }
+    let player = mpv.Player.open(config)?
+    defer mpv.Player.close(move player)
+    player.load(source)?
+    let i = first + 1
+    loop {
+        let .Some(next) = std.sys.Env.arg(i) else { break }
+        player.append(next)?
+        i += 1
+    }
+    let last = player.entry_id((i - first - 1).to_u32())?
+    player.set_paused(false)?
+    loop {
+        let .Some(event) = player.wait(1000) else { continue }
+        match event {
+            .FileLoaded => {
+                let tags = player.metadata()?
+                let title = tags.title ?? "untitled"
+                std.sys.Stdio.eprintln("Playing $title")
+            },
+            .EndFile { reason: .Failed { message, .. }, .. } => {
+                std.sys.Stdio.eprintln(message)
+                return 1
+            },
+            .EndFile { id, reason: .Eof } if id == last => return 0,
+            .Shutdown | .QueueOverflow => return 1,
+            _ => {},
+        }
+    }
+}

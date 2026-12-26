@@ -1,0 +1,28 @@
+namespace examples.requests
+
+/// Open a file without blocking on the command and read its tracks asynchronously.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { mpv.Error } {
+    provide { mpv.Native } {
+        let .Some(source) = std.sys.Env.arg(0) else { return 2 }
+        let p = mpv.Player.open(paused: true, audio_output: .Some("null"))?
+        defer mpv.Player.close(move p)
+        p.command_async(1, ["loadfile", source, "replace"])?
+        for _ in 0..200 {
+            let .Some(event) = p.wait(100) else { continue }
+            match event {
+                .FileLoaded => p.get_async(2, "track-list")?,
+                .Reply { token: 2, result: .Ok(.Array(tracks)) } => {
+                    std.sys.Stdio.eprintln("Tracks: ${tracks.len()}")
+                    return 0
+                },
+                .Reply { result: .Err(error), .. } => {
+                    std.sys.Stdio.eprintln("$error")
+                    return 1
+                },
+                .EndFile { .. } | .Shutdown | .QueueOverflow => return 1,
+                _ => {},
+            }
+        }
+        1
+    }
+}

@@ -1,0 +1,31 @@
+namespace examples.inspect
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { mpv.Error } {
+    provide { mpv.Native } {
+        let .Some(source) = std.sys.Env.arg(0) else {
+            std.sys.Stdio.eprintln("usage: inspect FILE_OR_URL")
+            return 2
+        }
+        let player = mpv.Player.open(paused: true, audio_output: .Some("null"))?
+        defer mpv.Player.close(move player)
+        player.observe(1, "duration")?
+        player.load(source)?
+        for _ in 0..100 {
+            match player.wait(200) {
+                .Some(.FileLoaded) | .Some(.Changed(1)) => {
+                    if player.duration()? is .Some(seconds) {
+                        std.sys.Stdio.eprintln("$seconds seconds")
+                        return 0
+                    }
+                },
+                .Some(.EndFile { reason, .. }) => {
+                    std.sys.Stdio.eprintln("$reason")
+                    return 1
+                },
+                _ => {},
+            }
+        }
+        std.sys.Stdio.eprintln("No duration available within the event budget")
+        1
+    }
+}

@@ -1,0 +1,63 @@
+namespace mpv
+
+@repr(transparent) @derive(Copy)
+priv struct Handle { priv raw: u64 }
+
+@repr(C) @derive(Copy)
+priv struct Header { kind: i32, error: i32, token: u64, data: u64 }
+
+/// Provide this service at the application root. Only this package can call its operations.
+pub extern service Native {
+    priv fn resources(h: Handle) -> Option<Handle> = "bmpv_new"
+    priv fn dispose(r: Handle) = "bmpv_destroy"
+    priv fn renderer(r: Handle) -> i32 = "bmpv_renderer"
+    priv fn update(r: Handle) -> i32 = "bmpv_update"
+    priv fn render(r: Handle, w: u32, h: u32, mut pixels: [u32]) -> i32 = "bmpv_render"
+    priv fn register(r: Handle, scheme: std.ffi.CStr, data: [u8]) -> i32 = "bmpv_register"
+    priv fn wakeup(r: Handle) -> i64 = "bmpv_wakeup"
+    priv fn ack(r: Handle) = "bmpv_ack"
+    priv fn node(h: Handle, name: std.ffi.CStr, format: i32, mut out: Slot) -> i32 = "mpv_get_property"
+    priv fn release(mut n: Slot) = "mpv_free_node_contents"
+    priv fn reply(e: Handle, mut out: Slot) -> i32 = "bmpv_reply"
+    priv fn log(e: Handle, part: i32) -> std.ffi.CStr = "bmpv_log"
+    priv fn text(n: Slot) -> std.ffi.CStr = "bmpv_text"
+    priv fn int(n: Slot) -> i64 = "bmpv_int"
+    priv fn real(n: Slot) -> f64 = "bmpv_real"
+    priv fn boolean(n: Slot) -> i32 = "bmpv_flag"
+    priv fn count(n: Slot) -> i32 = "bmpv_count"
+    priv fn key(n: Slot, i: i32) -> std.ffi.CStr = "bmpv_key"
+    priv fn child(n: Slot, i: i32, mut out: Slot) = "bmpv_child"
+    priv fn length(n: Slot) -> std.ffi.CSize = "bmpv_length"
+    priv fn bytes(n: Slot, mut out: [u8]) = "bmpv_bytes"
+    priv fn command_ret(h: Handle, @ptr args: [u64], mut out: Slot) -> i32 = "mpv_command_ret"
+    priv fn submit(h: Handle, id: u64, @ptr args: [u64]) -> i32 = "mpv_command_async"
+    priv fn abort(h: Handle, id: u64) = "mpv_abort_async_command"
+    priv fn get_async(h: Handle, id: u64, name: std.ffi.CStr, format: i32) -> i32 = "mpv_get_property_async"
+    priv fn set_async(h: Handle, id: u64, name: std.ffi.CStr, format: i32, @ptr value: [u64]) -> i32 = "mpv_set_property_async"
+    priv fn logs(h: Handle, level: std.ffi.CStr) -> i32 = "mpv_request_log_messages"
+    priv fn version() -> std.ffi.CULong = "mpv_client_api_version"
+    priv fn create() -> Option<Handle> = "mpv_create"
+    priv fn init(h: Handle) -> i32 = "mpv_initialize"
+    priv fn destroy(h: Handle) = "mpv_terminate_destroy"
+    priv fn describe(code: i32) -> std.ffi.CStr = "mpv_error_string"
+    priv fn option(h: Handle, name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "mpv_set_option_string"
+    priv fn command(h: Handle, @ptr args: [u64]) -> i32 = "mpv_command"
+    priv fn get(h: Handle, name: std.ffi.CStr, format: i32, mut value: Option<std.ffi.CStr>) -> i32 = "mpv_get_property"
+    priv fn number(h: Handle, name: std.ffi.CStr, format: i32, @ptr mut out: [f64]) -> i32 = "mpv_get_property"
+    priv fn integer(h: Handle, name: std.ffi.CStr, format: i32, @ptr mut out: [i64]) -> i32 = "mpv_get_property"
+    priv fn flag(h: Handle, name: std.ffi.CStr, format: i32, @ptr mut out: [i32]) -> i32 = "mpv_get_property"
+    priv fn set(h: Handle, name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "mpv_set_property_string"
+    priv fn observe(h: Handle, token: u64, name: std.ffi.CStr, format: i32) -> i32 = "mpv_observe_property"
+    priv fn unobserve(h: Handle, token: u64) -> i32 = "mpv_unobserve_property"
+    priv fn free(value: std.ffi.CStr) = "mpv_free"
+    priv fn wait(h: Handle, seconds: f64) -> Handle = "mpv_wait_event"
+    priv fn copy(mut out: Header, src: Handle, size: std.ffi.CSize) -> Handle = "memcpy"
+    priv fn copy_start(mut out: Start, src: Handle, size: std.ffi.CSize) -> Handle = "memcpy"
+    priv fn copy_end(mut out: End, src: Handle, size: std.ffi.CSize) -> Handle = "memcpy"
+}
+
+// Only copy the stable prefixes we consume, never a pointer into mpv's event queue.
+@repr(C) @derive(Copy)
+priv struct Start { id: i64 }
+@repr(C) @derive(Copy)
+priv struct End { reason: i32, error: i32, id: i64 }

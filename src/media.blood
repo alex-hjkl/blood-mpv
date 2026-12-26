@@ -1,0 +1,93 @@
+namespace mpv
+
+@derive(Copy) pub enum ReplayGain { Off, Track, Album }
+@derive(Copy) pub enum Repeat { Off, One, All }
+@derive(Copy) pub enum TrackSelection { Auto, Off, Id(u32) }
+
+pub fn Player.set_replaygain(p: Player, mode: ReplayGain) needs { Native } fails { Error } {
+    let value = match mode { .Off => "no", .Track => "track", .Album => "album" }
+    p.set_property("replaygain", value)?
+}
+
+pub fn Player.set_speed(p: Player, rate: f64) needs { Native } fails { Error } {
+    if !rate.is_finite() || rate <= 0.0 { fail .InvalidArgument("speed") }
+    p.set_property("speed", "$rate")?
+}
+
+pub fn Player.set_repeat(p: Player, mode: Repeat) needs { Native } fails { Error } {
+    p.set_property("loop-file", if mode is .One { "inf" } else { "no" })?
+    p.set_property("loop-playlist", if mode is .All { "inf" } else { "no" })?
+}
+
+pub fn Player.shuffle(p: Player) needs { Native } fails { Error } {
+    p.command(["playlist-shuffle"])?
+}
+
+pub fn Player.unshuffle(p: Player) needs { Native } fails { Error } {
+    p.command(["playlist-unshuffle"])?
+}
+
+pub fn Player.set_audio_device(p: Player, device: str) needs { Native } fails { Error } {
+    if device.len == 0 { fail .InvalidArgument("audio device") }
+    p.set_property("audio-device", device)?
+}
+
+priv fn select_track(p: Player, name: str, track: TrackSelection) needs { Native } fails { Error } {
+    match track {
+        .Auto => p.set_property(name, "auto")?,
+        .Off => p.set_property(name, "no")?,
+        .Id(id) => {
+            if id == 0 { fail .InvalidArgument("track ID") }
+            p.set_property(name, "$id")?
+        },
+    }
+}
+
+pub fn Player.set_audio_track(p: Player, track: TrackSelection) needs { Native } fails { Error } {
+    select_track(p, "aid", track)?
+}
+
+pub fn Player.set_video_track(p: Player, track: TrackSelection) needs { Native } fails { Error } {
+    select_track(p, "vid", track)?
+}
+
+pub fn Player.set_subtitle_track(p: Player, track: TrackSelection) needs { Native } fails { Error } {
+    select_track(p, "sid", track)?
+}
+
+pub fn Player.add_subtitle(p: Player, source: str, select: bool) needs { Native } fails { Error } {
+    if source.len == 0 { fail .InvalidArgument("subtitle source") }
+    let flags = if select { "select" } else { "auto" }
+    p.command(["sub-add", source.clone(), flags])?
+}
+
+/// Replace the complete filter chain. An empty string clears it.
+pub fn Player.set_audio_filters(p: Player, chain: str) needs { Native } fails { Error } {
+    p.set_property("af", chain)?
+}
+
+priv fn remove_filter(p: Player, label: str) needs { Native } fails { Error } {
+    let chain = p.property("af")? ?? ""
+    if chain.contains("$label:") { p.command(["af", "remove", label.clone()])? }
+}
+
+pub fn Player.set_normalization(p: Player, enabled: bool) needs { Native } fails { Error } {
+    if enabled {
+        p.command(["af", "add", "@bloodnorm:lavfi=[dynaudnorm]"])?
+    } else {
+        remove_filter(p, "@bloodnorm")?
+    }
+}
+
+/// Set one peaking equalizer band, replacing the previous band.
+pub fn Player.set_equalizer(p: Player, hz: f64, gain_db: f64, q: f64) needs { Native } fails { Error } {
+    if !hz.is_finite() || hz <= 0.0 || !gain_db.is_finite() || !q.is_finite() || q <= 0.0 {
+        fail .InvalidArgument("equalizer")
+    }
+    let filter = "@bloodeq:lavfi=[equalizer=f=$hz:t=q:w=$q:g=$gain_db]"
+    p.command(["af", "add", filter])?
+}
+
+pub fn Player.clear_equalizer(p: Player) needs { Native } fails { Error } {
+    remove_filter(p, "@bloodeq")?
+}

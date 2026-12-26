@@ -1,0 +1,89 @@
+namespace mpv
+
+pub linear struct Player { priv handle: Handle, priv resources: Handle }
+
+@derive(Show)
+pub enum Error {
+    CreationFailed
+    IncompatibleApi(u64)
+    InvalidArgument(str)
+    InvalidUtf8
+    NativeFailure { code: i32, message: str }
+}
+
+priv fn check(code: i32) needs { Native } fails { Error } {
+    if code < 0 {
+        fail .NativeFailure { code, message: Native.describe(code).to_str() ?? "unknown error" }
+    }
+}
+
+@derive(Copy) pub enum Gapless { Off, Compatible, Always }
+
+pub struct Config {
+    gapless: Gapless = .Compatible
+    prefetch: bool = true
+    paused: bool = false
+    audio_output: Option<str> = .None
+    video: bool = false
+    software_rendering: bool = false
+    options: Vec<(str, str)> = []
+    network_timeout_seconds: u32 = 60
+    network: Network = Network {}
+}
+
+priv fn cstring(value: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Error } {
+    try { std.ffi.CStr.from_str(value)? } catch {
+        std.Malformed { .. } => fail .InvalidArgument("embedded NUL")
+    }
+}
+
+priv fn yes_no(value: bool) -> std.ffi.CStr { if value { c"yes" } else { c"no" } }
+
+pub fn Player.new() -> Player needs { Native } fails { Error } {
+    Player.open(Config {})?
+}
+
+pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
+    let version = Native.version().to_u64()
+    if version >> 16 != 2 || version < 0x20006 { fail .IncompatibleApi(version) }
+    let .Some(h) = Native.create() else { fail .CreationFailed }
+    errdefer Native.destroy(h)
+    check(Native.option(h, c"config", c"no"))?
+    check(Native.option(h, c"load-scripts", c"no"))?
+    check(Native.option(h, c"ytdl", c"no"))?
+    check(Native.option(h, c"tls-verify", c"yes"))?
+    provide { std.mem.Arena } {
+        check(Native.option(h, c"network-timeout", cstring("${config.network_timeout_seconds}")?))?
+    }
+    configure_network(h, config.network)?
+    for (name, value) in config.options {
+        provide { std.mem.Arena } {
+            check(Native.option(h, cstring(name)?, cstring(value)?))?
+        }
+    }
+    if config.software_rendering {
+        check(Native.option(h, c"vo", c"libmpv"))?
+    } else if !config.video { check(Native.option(h, c"vid", c"no"))? }
+    if config.audio_output is .Some(ao) {
+        provide { std.mem.Arena } {
+            check(Native.option(h, c"ao", cstring(ao)?))?
+        }
+    }
+    let gapless = match config.gapless {
+        .Off => c"no",
+        .Compatible => c"weak",
+        .Always => c"yes",
+    }
+    check(Native.option(h, c"gapless-audio", gapless))?
+    check(Native.option(h, c"prefetch-playlist", yes_no(config.prefetch)))?
+    check(Native.option(h, c"pause", yes_no(config.paused)))?
+    check(Native.init(h))?
+    let .Some(resources) = Native.resources(h) else { fail .CreationFailed }
+    if config.software_rendering { check(Native.renderer(resources))? }
+    Player { handle: h, resources }
+}
+
+pub fn Player.close(move p: Player) needs { Native } {
+    let Player { resources, .. } = move p
+    Native.dispose(resources)
+}
