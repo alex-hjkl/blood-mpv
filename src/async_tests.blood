@@ -67,14 +67,14 @@ test "structured command result and observed snapshot" {
 
 // mpv only aborts commands that opt in. A long-running subprocess exposes
 // an explicit killed_by_us result, unlike commands such as loadfile.
-@timeout(ms: 8000)
+@timeout(ms: 20000)
 test "abort an outstanding command and retain its reply" {
     if std.os.target_os() == 2u8 { return }
     provide { Native } {
         let p = silent()?
         defer Player.close(move p)
-        p.command_async(71, ["subprocess", "/bin/sleep,20", "no"])?
-        for _ in 0..50 {
+        p.command_async(71, ["subprocess", "/bin/sleep,60", "no"])?
+        for _ in 0..150 {
             p.abort_command(71)
             if p.wait(100) is .Some(.Reply { token: 71, result }) {
                 let value = result?

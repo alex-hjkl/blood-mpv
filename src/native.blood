@@ -79,7 +79,7 @@ pub extern service Native {
     priv fn logs(h: Handle, level: std.ffi.CStr) -> i32 = "mpv_request_log_messages"
     priv fn version() -> std.ffi.CULong = "mpv_client_api_version"
     priv fn create() -> Option<Handle> = "mpv_create"
-    priv fn init(h: Handle) -> i32 = "mpv_initialize"
+    priv fn init(h: Handle) -> i32 = "bmpv_init"
     priv fn destroy(h: Handle) = "mpv_terminate_destroy"
     priv fn describe(code: i32) -> std.ffi.CStr = "mpv_error_string"
     priv fn option(h: Handle, name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "mpv_set_option_string"
