@@ -202,10 +202,11 @@ int bmpv_register(resources *r, const char *scheme, const void *data, size_t len
     return 0;
 }
 
-void bmpv_destroy(resources *r) {
+static void dispose(resources *r, int root) {
     mpv_set_wakeup_callback(r->mpv, NULL, NULL);
     if (r->render) mpv_render_context_free(r->render);
-    mpv_terminate_destroy(r->mpv);
+    if (root) mpv_terminate_destroy(r->mpv);
+    else mpv_destroy(r->mpv);
     while (r->sources) {
         source *s = r->sources;
         r->sources = s->next;
@@ -220,4 +221,20 @@ void bmpv_destroy(resources *r) {
     }
 #endif
     free(r);
+}
+
+void bmpv_destroy(resources *r) { dispose(r, 1); }
+void bmpv_dispose_client(resources *r) { dispose(r, 0); }
+
+int bmpv_message_count(mpv_event *e) {
+    return ((mpv_event_client_message *)e->data)->num_args;
+}
+const char *bmpv_message_arg(mpv_event *e, int i) {
+    return ((mpv_event_client_message *)e->data)->args[i];
+}
+const char *bmpv_hook_name(mpv_event *e) {
+    return ((mpv_event_hook *)e->data)->name;
+}
+uint64_t bmpv_hook_id(mpv_event *e) {
+    return ((mpv_event_hook *)e->data)->id;
 }

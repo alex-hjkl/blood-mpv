@@ -1,6 +1,11 @@
 namespace mpv
 
-pub linear struct Player { priv handle: Handle, priv resources: Handle }
+pub linear struct Player {
+    priv handle: Handle
+    priv resources: Handle
+    priv clients: Vec<Connection>
+    priv active: u64 = 0
+}
 
 @derive(Show)
 pub enum Error {
@@ -26,6 +31,7 @@ pub struct Config {
     audio_output: Option<str> = .None
     video: bool = false
     software_rendering: bool = false
+    config_file: Option<str> = .None
     options: Vec<(str, str)> = []
     node_options: Vec<(str, Node)> = []
     network_timeout_seconds: u32 = 60
@@ -50,6 +56,9 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
     let .Some(h) = Native.create() else { fail .CreationFailed }
     errdefer Native.destroy(h)
     check(Native.option(h, c"config", c"no"))?
+    if config.config_file is .Some(path) {
+        provide { std.mem.Arena } { check(Native.load_config(h, cstring(path)?))? }
+    }
     check(Native.option(h, c"load-scripts", c"no"))?
     check(Native.option(h, c"ytdl", c"no"))?
     check(Native.option(h, c"tls-verify", c"yes"))?
@@ -88,10 +97,12 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
     check(Native.init(h))?
     let .Some(resources) = Native.resources(h) else { fail .CreationFailed }
     if config.software_rendering { check(Native.renderer(resources))? }
-    Player { handle: h, resources }
+    Player { handle: h, resources, clients: [Connection { handle: h, queue: resources }] }
 }
 
 pub fn Player.close(move p: Player) needs { Native } {
-    let Player { resources, .. } = move p
+    let Player { resources, clients, .. } = move p
+    // terminate_destroy waits for every other client, including weak ones.
+    for i in 1..clients.len() { Native.dispose_client(clients[i].queue) }
     Native.dispose(resources)
 }

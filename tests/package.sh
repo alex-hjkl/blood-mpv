@@ -22,6 +22,27 @@ blood check
 blood build demo.main -o "$tmp/demo"
 blood run examples.inspect.main -- track.wav
 
+# Explicit config loading is opt-in. Exercise both phases with absolute paths.
+printf 'volume=31\n' >initial.conf
+printf 'volume=48\n' >runtime.conf
+cat >config.blood <<'BLOOD'
+namespace examples.config
+
+pub fn main() -> u8 needs { std.sys.Env } fails { mpv.Error } {
+    provide { mpv.Native } {
+        let .Some(initial) = std.sys.Env.arg(0) else { return 2 }
+        let .Some(runtime) = std.sys.Env.arg(1) else { return 2 }
+        let player = mpv.Player.open(config_file: .Some(initial), audio_output: .Some("null"))?
+        defer mpv.Player.close(move player)
+        if player.volume()? != 31.0 { return 3 }
+        player.load_config(runtime)?
+        if player.volume()? != 48.0 { return 4 }
+        0
+    }
+}
+BLOOD
+blood run examples.config.main -- "$PWD/initial.conf" "$PWD/runtime.conf"
+
 # A consumer cannot drop a live player, use it after close, or bypass the wrapper.
 reject() {
     printf 'namespace examples\npub fn main() fails { mpv.Error } { provide { mpv.Native } { %s } }\n' "$1" >misuse.blood

@@ -132,3 +132,37 @@ Use arrays for positional arguments and objects with `_name` for named
 arguments. Accepted types depend on the command or property. Strings and keys
 reject embedded NUL. Use `.Bytes` for binary data. Non-finite real values,
 unsupported formats and nesting deeper than 64 are rejected before submission.
+
+## Clients, messages and hooks
+
+A player owns its root client and all additional queues. Save `p.client_id()`
+before calling `p.add_client("listener", .Strong)?` or `.Weak`. Creation
+returns the new ID. Switch with `p.select_client(id)?`. Read the assigned
+name with `p.client_name()?` because mpv may adjust duplicate names.
+
+Playback is shared. Each client has its own subscriptions, event filters,
+request tokens, log level and wakeup handle. Register each descriptor with
+the event loop separately. Select the corresponding client before draining.
+The renderer, registered sources and frame notifications belong to the root.
+Selection is serialized by the player owner. This API does not expose
+independent native pointers for other threads. Remove the descriptor from
+the loop before `p.remove_client(id)?`. Removing the selected child selects
+the root. Closing the player detaches all children before terminating mpv.
+
+- `p.request_event(.Message, false)?` filters optional notifications for
+  the selected client. Script messages arrive as `.Message(args)`.
+- `p.add_hook(15, "on_load", 0)?` registers a hook for the client's lifetime.
+  On `.Hook { token, id, name }`, call `p.continue_hook(id)?` on that same
+  client exactly once, including on error paths. A pending hook can stall
+  playback. Use a removable client for temporary hooks.
+- `p.last_event_name()?` distinguishes command, get and set replies.
+  `p.last_event_node()?` returns mpv's event map, including playlist insertion
+  details for redirects. Read both before polling that client again.
+  The resulting Blood values are owned.
+- `p.wait_async()` waits for requests without draining replies. Avoid blocking
+  when pending work depends on handling events. `p.wakeup()` signals a wait.
+  `p.time_ns()` reads the mpv clock. `p.osd_property("volume")?` formats
+  a property for display and returns None if mpv cannot format it.
+- Pass an absolute path via `Config.config_file` before initialization or
+  `p.load_config(path)?` at runtime. Only load trusted files. Dedicated
+  startup settings can override entries from the initial config file.

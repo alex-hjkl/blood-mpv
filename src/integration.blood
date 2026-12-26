@@ -3,14 +3,14 @@ namespace mpv
 /// Borrow a readable descriptor (Windows manual-reset event HANDLE).
 /// Remove from the event loop before closing the player. Never close it yourself.
 pub fn Player.wakeup_handle(mut p: Player) -> i64 needs { Native } fails { Error } {
-    let fd = Native.wakeup(p.resources)
+    let fd = Native.wakeup(p.clients[p.active].queue)
     if fd == -1 { fail .CreationFailed }
     fd
 }
 
 /// Clear readiness BEFORE draining poll() and checking frame_pending().
 pub fn Player.acknowledge_wakeup(mut p: Player) needs { Native } {
-    Native.ack(p.resources)
+    Native.ack(p.clients[p.active].queue)
 }
 
 pub fn Player.frame_pending(mut p: Player) -> bool needs { Native } {

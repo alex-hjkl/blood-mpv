@@ -1,0 +1,100 @@
+namespace mpv
+
+test "clients share playback but not queues, filters or wakeups" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let root = p.client_id()
+        let root_fd = p.wakeup_handle()?
+        let a = p.add_client("listener", .Strong)?
+        let b = p.add_client("listener", .Weak)?
+        assert a != b && p.client_id() == root
+        p.select_client(a)?
+        assert p.client_name()? == "listener"
+        assert p.wakeup_handle()? != root_fd
+        p.request_event(.Message, false)?
+        p.select_client(b)?
+        assert p.client_name()? != "listener"
+        p.set_volume(27.5)?
+        p.select_client(root)?
+        assert p.volume()? == 27.5
+        p.command(["script-message", "ready", "hello world"])?
+        p.select_client(a)?
+        p.get_async(5, "volume")?
+        p.wait_async()
+        let reply = false
+        for _ in 0..20 {
+            let .Some(event) = p.wait(25) else { continue }
+            assert !(event is .Message(_))
+            if event is .Reply { token: 5, result: .Ok(.Real(_)) } {
+                reply = true
+                break
+            }
+        }
+        assert reply
+        p.select_client(b)?
+        p.remove_client(a)?
+        assert p.client_id() == b
+        let message = false
+        for _ in 0..20 {
+            if p.wait(25) is .Some(.Message(args)) {
+                assert args == ["ready", "hello world"]
+                assert p.last_event_name()? == .Some("client-message")
+                let .Some(node) = p.last_event_node()? else { assert false; return }
+                assert node.field("args") is .Some(.Array(_))
+                message = true
+                break
+            }
+        }
+        assert message
+        p.remove_client(b)?
+        assert p.client_id() == root
+        assert (try p.select_client(a)) is .Err(.InvalidArgument(_))
+        assert (try p.remove_client(root)) is .Err(.InvalidArgument(_))
+    }
+}
+
+test "hooks can only be resumed once on the receiving client" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let root = p.client_id()
+        let child = p.add_client("hooks", .Weak)?
+        p.select_client(child)?
+        p.add_hook(15, "on_load", 0)?
+        p.load(TRACK)?
+        let resumed = false
+        for _ in 0..40 {
+            if p.wait(50) is .Some(.Hook { token, id, name }) {
+                assert token == 15 && name == "on_load"
+                p.select_client(root)?
+                assert (try p.continue_hook(id)) is .Err(.InvalidArgument(_))
+                p.select_client(child)?
+                p.continue_hook(id)?
+                assert (try p.continue_hook(id)) is .Err(.InvalidArgument(_))
+                resumed = true
+                break
+            }
+        }
+        assert resumed
+        await_restart(mut p)?
+        let _ = p.add_client("extra", .Strong)?
+    }
+}
+
+test "display properties, monotonic clock and explicit wakeup" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let before = p.time_ns()
+        assert p.osd_property("volume")? is .Some(_)
+        assert p.osd_property("absent-property")? is .None
+        while p.poll() is .Some(_) {}
+        p.wakeup()
+        assert p.wait(1000) is .None
+        assert p.last_event_node()? is .None
+        assert p.last_event_name()? is .None
+        assert p.time_ns() >= before
+        assert (try p.load_config("bad\0path")) is .Err(.InvalidArgument(_))
+    }
+}
