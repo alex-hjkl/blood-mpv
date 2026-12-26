@@ -1,9 +1,9 @@
 # blood-mpv
 
 Play local files and network streams from Blood. A linear `mpv.Player` owns one
-libmpv instance, its playlist and its event queue. The library links dynamically to libmpv and has
-no Blood dependencies. Most operations use native Blood FFI. A small
-[C bridge](src/bridge.c) handles callbacks, rendering and native union access.
+libmpv instance, its playlist and its client queues. The library links dynamically to libmpv and has
+no Blood dependencies. Most operations use native Blood FFI. The [C bridge](src/bridge.c) handles
+callbacks, rendering and native union access.
 Blood builds it automatically using the installed mpv headers.
 
 - [Audio filters, ReplayGain, speed, repeat, devices, tracks and subtitles](docs/media.md)
@@ -141,6 +141,10 @@ the next wait can invalidate them. No mpv-owned pointer escapes.
 - On `QueueOverflow` events were lost. Refresh state, including the playlist.
   On `Shutdown` leave the loop and close. Unhandled event IDs become `Other(id)`.
 
+- [Additional clients](docs/integration.md#clients-messages-and-hooks) share
+  playback and have independent event queues. Hooks suspend playback until
+  continued on the receiving client.
+
 ### Gapless playback and streams
 
 `Player.new()` uses `Player.open(mpv.Config {})`. Defaults are audio only,
@@ -155,10 +159,13 @@ tracks to the first format. `.Off` disables gapless output. Prefetch opens
 the next URL early, which matters for expiring tokens or metered streams.
 Set `prefetch: false` to opt out. `network_timeout_seconds` depends on the
 protocol. Device behavior, file padding and network latency affect audible gaps.
+For incremental data use a bounded [Feed](docs/integration.md#incremental-sources).
+For typed commands and writes see [Node inputs](docs/integration.md#typed-inputs).
 
 Use `audio_output: .Some("null")` for headless use. `video: true` permits
 mpv's own video output. For embedded playback use
-[`software_rendering: true`](docs/integration.md#software-rendering).
+[software rendering](docs/integration.md#software-rendering) or a
+[host-owned OpenGL context](docs/integration.md#opengl-and-presentation-timing).
 
 ### Trust boundary
 

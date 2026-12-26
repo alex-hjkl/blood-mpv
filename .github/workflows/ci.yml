@@ -46,6 +46,9 @@ jobs:
           done
           sh tests/wakeup.sh -fsanitize=address,undefined
           sh tests/wakeup.sh -fsanitize=thread
+      - name: Offscreen OpenGL rendering
+        if: runner.os == 'macOS'
+        run: sh tests/opengl.sh || test "$?" -eq 77
       - run: sh tests/wakeup.sh
       - run: python3 tests/stream.py
       - run: python3 tests/gapless.py

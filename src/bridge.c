@@ -1,5 +1,6 @@
 #include <mpv/client.h>
 #include <mpv/render.h>
+#include <mpv/render_gl.h>
 #include <mpv/stream_cb.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,6 +44,7 @@ void bmpv_bytes(const mpv_node *n, void *out, size_t len) {
 #include <windows.h>
 #else
 #include <errno.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <unistd.h>
 #endif
@@ -60,6 +62,7 @@ typedef struct {
     source *sources;
     feed *feeds;
     mpv_render_context *render;
+    int gl;
 #ifdef _WIN32
     HANDLE event;
 #else
@@ -131,15 +134,73 @@ void bmpv_ack(resources *r) {
 #endif
 }
 
-int bmpv_renderer(resources *r) {
-    mpv_render_param params[] = {
-        {MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_SW}, {0}
-    };
+#ifndef _WIN32
+// Resolve symbols from the desktop GL library already linked by the host.
+// Keep audio-only binaries independent of the window system.
+static void *gl_symbol(void *opaque, const char *name) {
+    (void)opaque;
+    return dlsym(RTLD_DEFAULT, name);
+}
+
+static int current_gl(void) {
+    typedef const unsigned char *(*get_string_fn)(unsigned);
+    get_string_fn get_string = (get_string_fn)gl_symbol(NULL, "glGetString");
+    return get_string && get_string(0x1F02 /* GL_VERSION */);
+}
+#endif
+
+int bmpv_renderer(resources *r, int gl) {
+    mpv_render_param params[3] = {{MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_SW}};
+    if (gl) {
+#ifdef _WIN32
+        free(r);
+        return MPV_ERROR_NOT_IMPLEMENTED;
+#else
+        if (!current_gl()) {
+            free(r);
+            return MPV_ERROR_INVALID_PARAMETER;
+        }
+        params[0].data = MPV_RENDER_API_TYPE_OPENGL;
+#endif
+    }
+#ifndef _WIN32
+    mpv_opengl_init_params init = {.get_proc_address = gl_symbol};
+    if (gl) params[1] = (mpv_render_param){MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &init};
+#endif
+    r->gl = gl;
     int rc = mpv_render_context_create(&r->render, r->mpv, params);
-    // Construction fails before ownership transfers to Player. Blood's
-    // errdefer still owns the original mpv_handle.
+    // Blood still owns the original handle on construction failure.
     if (rc < 0) free(r);
     return rc;
+}
+
+int bmpv_gl_frame(resources *r, int fbo, int w, int h, int flip) {
+    if (!r->render || !r->gl || fbo < 0 || w <= 0 || h <= 0 || w > 16384 || h > 16384)
+        return MPV_ERROR_INVALID_PARAMETER;
+    mpv_opengl_fbo target = {.fbo = fbo, .w = w, .h = h};
+    int block = 0;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_OPENGL_FBO, &target}, {MPV_RENDER_PARAM_FLIP_Y, &flip},
+        {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block}, {0}
+    };
+    return mpv_render_context_render(r->render, params);
+}
+
+int bmpv_frame_info(resources *r, mpv_render_frame_info *info) {
+    if (!r->render) return MPV_ERROR_INVALID_PARAMETER;
+    mpv_render_param p = {MPV_RENDER_PARAM_NEXT_FRAME_INFO, info};
+    return mpv_render_context_get_info(r->render, p);
+}
+
+int bmpv_icc(resources *r, void *bytes, size_t size) {
+    if (!r->render) return MPV_ERROR_INVALID_PARAMETER;
+    mpv_byte_array data = {.data = bytes, .size = size};
+    mpv_render_param p = {MPV_RENDER_PARAM_ICC_PROFILE, &data};
+    return mpv_render_context_set_parameter(r->render, p);
+}
+
+void bmpv_swap(resources *r) {
+    if (r->render) mpv_render_context_report_swap(r->render);
 }
 
 int bmpv_update(resources *r) {
@@ -147,7 +208,7 @@ int bmpv_update(resources *r) {
 }
 
 int bmpv_render(resources *r, uint32_t w, uint32_t h, uint32_t *pixels, size_t count) {
-    if (!r->render || !w || !h || w > 16384 || h > 16384 || count < (size_t)w * h)
+    if (!r->render || r->gl || !w || !h || w > 16384 || h > 16384 || count < (size_t)w * h)
         return MPV_ERROR_INVALID_PARAMETER;
     int dims[] = {(int)w, (int)h};
     size_t stride = w * 4;

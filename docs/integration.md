@@ -96,7 +96,7 @@ Reuse the pixel vector between frames. Dimensions must be 1 through 16384
 and the buffer must hold at least width × height u32 words. Rows are packed,
 top to bottom. Byte order in memory is B, G, R, unused. Ignore or overwrite
 the fourth byte before exporting pixels. Presentation timing, compositing
-and the UI belong to the caller. GPU contexts are not exposed.
+and the UI belong to the caller. For a host-owned GPU context see OpenGL and presentation timing below.
 
 ## Custom read-only protocols
 
@@ -185,3 +185,37 @@ feeding data, since opening requires input. The player also cancels pending
 reads on shutdown. A surviving producer then reports `StreamClosed`.
 The buffer remains allocated until both owners release it. Avoid creating
 unbounded numbers of schemes on a long-lived player.
+
+## OpenGL and presentation timing
+
+On macOS or Linux, link the application's desktop OpenGL library and make
+a compatible context current before opening with `opengl_rendering: true`.
+The bridge resolves GL functions from symbols visible to the process.
+It does not create a window, choose a context, or load a graphics driver.
+Use a libmpv build with OpenGL support. Keep the **same context current**
+on the render thread throughout creation, rendering and player shutdown.
+Do not enable both software and GL rendering. Windows GL and Direct3D
+integration are not exposed.
+
+```blood
+if p.frame_pending() {
+    let info = p.frame_info()?
+    if info.present {
+        p.render_gl(0, 1280, 720, true)?
+    }
+}
+```
+
+Pass a complete color-renderable framebuffer ID (0 for the default),
+its actual pixel dimensions, and whether to flip vertically. The host
+handles presentation. Both render paths disable blocking for target time.
+Use `info.target_time_us` and `p.time_ns() / 1000` for scheduling when
+a nonzero target is supplied. Inspect `redraw`, `repeated` and
+`block_vsync` as hints. If using `p.report_swap()`, call it consistently
+after each real swap. `p.set_icc_profile(bytes)?` forwards a profile to
+a supporting backend. Enable `icc-profile-auto` in the options to use it.
+Unsupported operations propagate native errors.
+
+On macOS, `sh tests/opengl.sh` creates a CGL context and renders a known
+image into a texture through the native bridge. Exit 77 means no suitable
+context was available.

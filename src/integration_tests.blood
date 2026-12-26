@@ -21,6 +21,7 @@ test "embedded software rendering from a custom seekable stream" {
             p.acknowledge_wakeup()
             if p.wait(30) is .Some(.EndFile { .. }) { break }
             if p.frame_pending() {
+                let _ = p.frame_info()?
                 p.render(64, 64, mut pixels.view_of_mut())?
                 let center = pixels[32 * 64 + 32]
                 let red = (center >> 16) & 255
@@ -31,6 +32,8 @@ test "embedded software rendering from a custom seekable stream" {
             }
         }
         assert rendered
+        p.report_swap()
+        assert (try p.render_gl(0, 64, 64, false)) is .Err(_)
         let buffer = Vec.filled(4098, 0xdecafbadu32)
         for (w, h) in [(1u32, 1u32), (63, 24), (32, 64), (64, 64)] {
             let end = (w * h).to_u64() + 1
@@ -61,5 +64,21 @@ test "renderer rejects zero and overflowing dimensions" {
         let buffer = [0u32]
         assert (try p.render(0, 1, mut buffer)) is .Err(_)
         assert (try p.render(std.u32.MAX, std.u32.MAX, mut buffer)) is .Err(_)
+    }
+}
+
+test "render operations require a compatible context" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert (try p.frame_info()) is .Err(.NativeFailure { .. })
+        assert (try p.set_icc_profile([1u8])) is .Err(.NativeFailure { .. })
+        assert (try p.render_gl(0, 64, 64, false)) is .Err(.NativeFailure { .. })
+        let rejected = try {
+            let other = Player.open(software_rendering: true, opengl_rendering: true)?
+            Player.close(move other)
+            false
+        } catch { Error.InvalidArgument(_) => true, _ => ? }
+        assert rejected
     }
 }

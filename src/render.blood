@@ -1,0 +1,41 @@
+namespace mpv
+
+@repr(C) @derive(Copy)
+priv struct RawFrame { flags: u64, target: i64 }
+
+@derive(Copy, Show)
+pub struct FrameInfo {
+    present: bool
+    redraw: bool
+    repeated: bool
+    block_vsync: bool
+    target_time_us: i64
+}
+
+/// The absolute presentation target uses mpv's monotonic clock. Zero means unspecified.
+pub fn Player.frame_info(mut p: Player) -> FrameInfo needs { Native } fails { Error } {
+    let info = RawFrame { flags: 0, target: 0 }
+    check(Native.frame_info(p.resources, mut info))?
+    FrameInfo {
+        present: (info.flags & 1) != 0,
+        redraw: (info.flags & 2) != 0,
+        repeated: (info.flags & 4) != 0,
+        block_vsync: (info.flags & 8) != 0,
+        target_time_us: info.target,
+    }
+}
+
+/// The application owns the current GL context and complete target framebuffer.
+pub fn Player.render_gl(mut p: Player, framebuffer: i32, width: i32, height: i32, flip_y: bool)
+    needs { Native } fails { Error } {
+    check(Native.gl_frame(p.resources, framebuffer, width, height, if flip_y { 1 } else { 0 }))?
+}
+
+pub fn Player.set_icc_profile(mut p: Player, profile: [u8]) needs { Native } fails { Error } {
+    check(Native.icc(p.resources, profile))?
+}
+
+/// Once enabled, report every swap consistently for the player's lifetime.
+pub fn Player.report_swap(mut p: Player) needs { Native } {
+    Native.swap(p.resources)
+}
