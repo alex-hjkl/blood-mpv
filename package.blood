@@ -7,7 +7,7 @@ Package {
         symbols: [
             "bmpv_ack", "bmpv_bytes", "bmpv_child", "bmpv_count", "bmpv_destroy", "bmpv_dispose_client",
             "bmpv_feed", "bmpv_finish", "bmpv_flag", "bmpv_frame_info", "bmpv_gl_frame", "bmpv_hook_id",
-            "bmpv_hook_name", "bmpv_icc", "bmpv_init", "bmpv_input", "bmpv_input_bytes",
+            "bmpv_hook_name", "bmpv_icc", "bmpv_input", "bmpv_input_bytes",
             "bmpv_input_flag", "bmpv_input_free", "bmpv_input_int", "bmpv_input_item",
             "bmpv_input_list", "bmpv_input_real", "bmpv_input_text", "bmpv_int", "bmpv_key",
             "bmpv_length", "bmpv_log", "bmpv_message_arg", "bmpv_message_count", "bmpv_new",
@@ -19,7 +19,7 @@ Package {
             "mpv_create_weak_client", "mpv_del_property", "mpv_destroy", "mpv_error_string",
             "mpv_event_name", "mpv_event_to_node", "mpv_free", "mpv_free_node_contents",
             "mpv_get_property", "mpv_get_property_async", "mpv_get_property_osd_string",
-            "mpv_get_time_ns", "mpv_hook_add", "mpv_hook_continue", "mpv_load_config_file",
+            "mpv_get_time_ns", "mpv_hook_add", "mpv_hook_continue", "mpv_initialize", "mpv_load_config_file",
             "mpv_observe_property", "mpv_request_event", "mpv_request_log_messages", "mpv_set_option",
             "mpv_set_option_string", "mpv_set_property", "mpv_set_property_async",
             "mpv_set_property_string", "mpv_terminate_destroy", "mpv_unobserve_property",

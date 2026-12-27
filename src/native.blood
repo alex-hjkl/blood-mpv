@@ -31,7 +31,7 @@ priv const FORMAT_ARRAY: i32 = 7
 priv const FORMAT_MAP: i32 = 8
 priv const FORMAT_BYTES: i32 = 9
 
-// MPV_ERROR_PROPERTY_NOT_FOUND and MPV_ERROR_PROPERTY_UNAVAILABLE.
+priv const ERR_UNINITIALIZED: i32 = -3
 priv const ERR_NOT_FOUND: i32 = -8
 priv const ERR_UNAVAILABLE: i32 = -10
 
@@ -109,7 +109,7 @@ pub extern service Native {
     priv fn version() -> std.ffi.CULong = "mpv_client_api_version"
     priv fn next_owner() -> u64 = "bmpv_next_owner"
     priv fn create() -> Option<ClientHandle> = "mpv_create"
-    priv fn init(h: ClientHandle) -> i32 = "bmpv_init"
+    priv fn init(h: ClientHandle) -> i32 = "mpv_initialize"
     priv fn destroy(h: ClientHandle) = "mpv_terminate_destroy"
     priv fn describe(code: i32) -> std.ffi.CStr = "mpv_error_string"
     priv fn option(h: ClientHandle, name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "mpv_set_option_string"

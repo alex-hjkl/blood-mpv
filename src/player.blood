@@ -1,6 +1,7 @@
 namespace mpv
 
 pub linear struct Player {
+    priv startup: Vec<StartupEvent> = []
     priv hook_sequence: u64 = 0
     priv owner: u64
     priv limits: Limits
@@ -82,6 +83,13 @@ pub fn Player.new() -> Player needs { Native } fails { Error } {
 }
 
 pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
+    let p = create_player(config)?
+    errdefer Player.close(move p)
+    await_startup(mut p)?
+    move p
+}
+
+priv fn create_player(config: Config) -> Player needs { Native } fails { Error } {
     let version = Native.version().to_u64()
     if version >> 16 != 2 || version < 0x20006 { fail .IncompatibleApi(version) }
     let .Some(h) = Native.create() else { fail .CreationFailed }

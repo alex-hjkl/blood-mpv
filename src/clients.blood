@@ -5,6 +5,7 @@ priv struct Connection {
     handle: ClientHandle
     queue: ResourcesHandle
     last: Option<EventHandle> = .None
+    snapshot: Option<Result<Option<Node>, Error>> = .None
     kind: i32 = 0
     hooks: Vec<HookId> = []
 }

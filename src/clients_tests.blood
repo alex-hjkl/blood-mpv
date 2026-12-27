@@ -117,8 +117,15 @@ test "idle=no initializes without blocking and shuts down" {
     provide { Native } {
         let p = Player.open(options: [("idle", "no")], audio_output: .Some("null"))?
         defer Player.close(move p)
+        assert p.last_event_name()? is .None
+        assert p.last_event_node()? is .None
         for _ in 0..40 {
-            if p.wait(50) is .Some(.Shutdown) { return }
+            if p.wait(50) is .Some(.Shutdown) {
+                assert p.last_event_name()? == .Some("shutdown")
+                let .Some(snapshot) = p.last_event_node()? else { assert false; return }
+                assert snapshot.field("event") is .Some(.Text("shutdown"))
+                return
+            }
         }
         assert false
     }

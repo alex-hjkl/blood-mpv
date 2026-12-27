@@ -189,6 +189,7 @@ blood check && blood lint
 blood test --timeout 30
 blood test --release --skip-tag fuzz --timeout 30
 blood test --tag fuzz --fuzz 500
+sh tests/append.sh
 sh tests/wakeup.sh
 python3 tests/stream.py
 python3 tests/gapless.py
@@ -206,6 +207,12 @@ done
 sh tests/wakeup.sh -fsanitize=address,undefined
 sh tests/wakeup.sh -fsanitize=thread
 ```
+
+The append stress test starts eight processes with 128 fresh players each.
+It checks that an immediate append leaves one unselected entry on an idle player.
+On mpv 0.42, `open` consumes the initial idle notification after playlist
+preparation. Other startup events remain available to the root client.
+The readiness wait is bounded to two seconds and 1024 buffered events.
 
 The POSIX harness requires pkg-config and a C compiler. It exercises the
 bridge with simultaneous readers, a saturated wakeup pipe and teardown.

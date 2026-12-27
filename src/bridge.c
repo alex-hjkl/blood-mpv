@@ -61,8 +61,6 @@ void bmpv_bytes(const mpv_node *n, void *out, size_t len) {
 #include <errno.h>
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <sched.h>
-#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -97,31 +95,6 @@ static void notify(void *opaque) {
     while (write(r->pipefd[1], "!", 1) < 0 && errno == EINTR) {}
     errno = saved;
 #endif
-}
-
-// Wait for core_thread to pass startup playlist preparation and enter idle_loop,
-// so an immediate append() never races with prepare_playlist() and starts playback.
-int bmpv_init(mpv_handle *h) {
-    int rc = mpv_initialize(h);
-    if (rc < 0) return rc;
-    int idle = 0;
-    if (mpv_get_property(h, "idle-active", MPV_FORMAT_FLAG, &idle) == 0 && idle)
-        return 0;
-    char *mode = mpv_get_property_string(h, "idle");
-    int waits = mode && strcmp(mode, "no") != 0;
-    mpv_free(mode);
-    if (!waits) return 0;
-    for (int i = 0; i < 2000; ++i) {
-        rc = mpv_get_property(h, "idle-active", MPV_FORMAT_FLAG, &idle);
-        if (rc < 0 || idle) return rc;
-#ifdef _WIN32
-        Sleep(1);
-#else
-        if (i < 16) sched_yield();
-        else nanosleep(&(struct timespec){0, 1000000}, NULL);
-#endif
-    }
-    return MPV_ERROR_UNINITIALIZED;
 }
 
 // Native client IDs are scoped to a core. Addresses can be reused after close.
