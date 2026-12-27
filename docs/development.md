@@ -21,7 +21,7 @@ blood test --release --skip-tag fuzz --timeout 30
 blood test --tag fuzz --fuzz 500
 ```
 
-Native tests use real libmpv. Blood 0.0.24 runs the mutable `std.Tape`
+Native tests use real libmpv. Blood 0.0.25 runs the mutable `std.Tape`
 fuzzer in the VM, so exclude `fuzz` from native-only runs.
 
 ## Integration tests

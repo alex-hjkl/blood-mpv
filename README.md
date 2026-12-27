@@ -9,7 +9,7 @@ queues. The package has no Blood dependencies.
 
 ## Requirements
 
-- [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24)
+- [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
 - [mpv 0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)
   with headers and a shared library (client API 2.6)
 - A 64-bit target and a C11 compiler. Blood builds the native bridge automatically.
