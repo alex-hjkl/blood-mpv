@@ -186,3 +186,31 @@ test "IDs from independent players cannot alias" {
         assert a.entry_id(0)? != b.entry_id(0)?
     }
 }
+
+test "simultaneous hooks reject continuations from another player" {
+    provide { Native } {
+        let a = silent()?
+        defer Player.close(move a)
+        let b = silent()?
+        defer Player.close(move b)
+        a.add_hook(1, "on_load", 0)?
+        b.add_hook(1, "on_load", 0)?
+        a.load(TRACK)?
+        b.load(TRACK)?
+        let first = await_hook(mut a)?
+        let second = await_hook(mut b)?
+        assert (try b.continue_hook(first)) is .Err(.InvalidArgument(_))
+        assert (try a.continue_hook(second)) is .Err(.InvalidArgument(_))
+        a.continue_hook(first)?
+        b.continue_hook(second)?
+        await_restart(mut a)?
+        await_restart(mut b)?
+    }
+}
+
+priv fn await_hook(mut p: Player) -> HookId needs { Native } fails { Timeout } {
+    for _ in 0..40 {
+        if p.wait(50) is .Some(.Hook { id, .. }) { return id }
+    }
+    fail Timeout {}
+}

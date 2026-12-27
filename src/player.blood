@@ -3,6 +3,7 @@ namespace mpv
 pub linear struct Player {
     priv hook_sequence: u64 = 0
     priv owner: u64
+    priv limits: Limits
     priv resources: ResourcesHandle
     priv clients: Vec<Connection>
     priv active: u64 = 0
@@ -12,6 +13,7 @@ pub linear struct Player {
 pub enum Error {
     CreationFailed
     StreamClosed
+    LimitExceeded(str)
     IncompatibleApi(u64)
     InvalidArgument(str)
     InvalidUtf8
@@ -40,7 +42,20 @@ pub fn EntryId.raw(id: EntryId) -> i64 { id.raw }
 pub fn ClientId.raw(id: ClientId) -> i64 { id.raw }
 pub fn HookId.raw(id: HookId) -> u64 { id.raw }
 
+/// Per-result decoding budgets and per-player registration limits.
+/// Existing applications retain the native size limits unless configured.
+@derive(Copy)
+pub struct Limits {
+    max_nodes: u64 = std.u64.MAX
+    max_payload_bytes: u64 = std.u64.MAX
+    max_clients: u64 = std.u64.MAX
+    max_sources: u64 = std.u64.MAX
+    max_memory_bytes: u64 = std.u64.MAX
+    max_feed_capacity: u32 = std.u32.MAX
+}
+
 pub struct Config {
+    limits: Limits = Limits {}
     gapless: Gapless = .Compatible
     prefetch: bool = true
     paused: bool = false
@@ -119,7 +134,7 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
         .OpenGL => check(Native.renderer(resources, 1))?,
         .None => {},
     }
-    Player { owner: Native.next_owner(), resources, clients: [Connection { handle: h, queue: resources }] }
+    Player { owner: Native.next_owner(), limits: config.limits, resources, clients: [Connection { handle: h, queue: resources }] }
 }
 
 pub fn Player.close(move p: Player) needs { Native } {

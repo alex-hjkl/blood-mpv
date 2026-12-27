@@ -91,7 +91,7 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
             level: Native.log(raw, 1).to_str() ?? "unknown",
             text: Native.log(raw, 2).to_str() ?? "<invalid UTF-8>",
         },
-        EVENT_GET_REPLY | EVENT_SET_REPLY | EVENT_COMMAND_REPLY => .Reply { token: e.token, result: try reply(raw, e.error) },
+        EVENT_GET_REPLY | EVENT_SET_REPLY | EVENT_COMMAND_REPLY => .Reply { token: e.token, result: try reply(raw, e.error, p.limits) },
         EVENT_START_FILE if e.data != 0 => {
             let start = Start { id: 0 }
             let _ = Native.copy_start(mut start, PayloadHandle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<Start>()))
@@ -117,7 +117,7 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
         EVENT_PROPERTY_CHANGE => {
             let n = Slot {}
             if Native.reply(raw, mut n) == 0 { .Changed(e.token) }
-            else { .Value { token: e.token, result: try decode(n, 0) } }
+            else { .Value { token: e.token, result: try decode(n, p.limits) } }
         },
         EVENT_QUEUE_OVERFLOW => .QueueOverflow,
         EVENT_HOOK => {
@@ -132,11 +132,11 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
     .Some(event)
 }
 
-priv fn reply(raw: EventHandle, code: i32) -> Node needs { Native } fails { Error } {
+priv fn reply(raw: EventHandle, code: i32, limits: Limits) -> Node needs { Native } fails { Error } {
     check(code)?
     let n = Slot {}
     if Native.reply(raw, mut n) == 0 { return .Null }
-    decode(n, 0)?
+    decode(n, limits)?
 }
 
 pub fn Player.add_hook(p: Player, token: u64, name: str, priority: i32) needs { Native } fails { Error } {
@@ -185,5 +185,5 @@ pub fn Player.last_event_node(p: Player) -> Option<Node> needs { Native } fails 
     let n = Slot {}
     check(Native.event_node(mut n, raw))?
     defer Native.release(mut n)
-    .Some(decode(n, 0)?)
+    .Some(decode(n, p.limits)?)
 }

@@ -45,7 +45,7 @@ pub fn Player.command_node(p: Player, args: Node) -> Node needs { Native } fails
         check(Native.command_node(active_handle(p), n, mut result))?
     }
     defer Native.release(mut result)
-    decode(result, 0)?
+    decode(result, p.limits)?
 }
 
 pub fn Player.command_node_async(p: Player, token: u64, args: Node) needs { Native } fails { Error } {

@@ -26,9 +26,13 @@ pub fn Player.render(mut p: Player, width: u32, height: u32, mut pixels: [u32]) 
 pub fn Player.register_memory(mut p: Player, scheme: str, data: [u8]) needs { Native } fails { Error } {
     validate_scheme(scheme)?
     if data.len == 0 { fail .InvalidArgument("empty stream") }
+    if p.limits.max_sources == 0 { fail .LimitExceeded("registered sources") }
+    if data.len > p.limits.max_memory_bytes { fail .LimitExceeded("memory sources") }
     provide { std.mem.Arena } {
         check(Native.register(p.resources, cstring(scheme)?, data))?
     }
+    p.limits.max_sources -= 1
+    p.limits.max_memory_bytes -= data.len
 }
 
 priv fn validate_scheme(scheme: str) fails { Error } {
@@ -47,11 +51,14 @@ pub linear struct Feed { priv handle: FeedHandle }
 pub fn Player.register_feed(mut p: Player, scheme: str, capacity: u32) -> Feed needs { Native } fails { Error } {
     validate_scheme(scheme)?
     if capacity == 0 { fail .InvalidArgument("empty feed buffer") }
+    if p.limits.max_sources == 0 { fail .LimitExceeded("registered sources") }
+    if capacity > p.limits.max_feed_capacity { fail .LimitExceeded("feed capacity") }
     let out: Option<FeedHandle> = .None
     provide { std.mem.Arena } {
         check(Native.feed(p.resources, cstring(scheme)?, capacity, mut out))?
     }
     let .Some(handle) = out else { fail .CreationFailed }
+    p.limits.max_sources -= 1
     Feed { handle }
 }
 

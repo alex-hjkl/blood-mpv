@@ -24,41 +24,71 @@ pub fn Player.node(p: Player, name: str) -> Option<Node> needs { Native } fails 
     if code == ERR_UNAVAILABLE { return .None }
     check(code)?
     defer Native.release(mut n)
-    .Some(decode(n, 0)?)
+    .Some(decode(n, p.limits)?)
 }
 
 priv fn utf8(s: std.ffi.CStr) -> str fails { Error } {
     try { s.to_str()? } catch { std.Malformed { .. } => fail .InvalidUtf8 }
 }
 
-priv fn decode(n: Slot, depth: u32) -> Node needs { Native } fails { Error } {
+@derive(Copy) priv struct Budget { nodes: u64, bytes: u64 }
+
+priv fn decode(n: Slot, limits: Limits) -> Node needs { Native } fails { Error } {
+    let budget = Budget { nodes: limits.max_nodes, bytes: limits.max_payload_bytes }
+    decode_item(n, 0, mut budget)?
+}
+
+priv fn charge_bytes(mut budget: Budget, size: u64) fails { Error } {
+    if size > budget.bytes { fail .LimitExceeded("node payload bytes") }
+    budget.bytes -= size
+}
+
+priv fn decode_text(s: std.ffi.CStr, mut budget: Budget) -> str fails { Error } {
+    charge_bytes(mut budget, s.len())?
+    utf8(s)?
+}
+
+priv fn child_count(n: Slot, budget: Budget) -> u64 needs { Native } fails { Error } {
+    let count = Native.count(n).to_u64()
+    if count > budget.nodes { fail .LimitExceeded("node count") }
+    count
+}
+
+priv fn decode_item(n: Slot, depth: u32, mut budget: Budget) -> Node needs { Native } fails { Error } {
     if depth > 64 { fail .InvalidArgument("node nesting exceeds 64") }
+    if budget.nodes == 0 { fail .LimitExceeded("node count") }
+    budget.nodes -= 1
     match n.format {
         FORMAT_NONE => .Null,
-        FORMAT_STRING => .Text(utf8(Native.text(n))?),
+        FORMAT_STRING => .Text(decode_text(Native.text(n), mut budget)?),
         FORMAT_FLAG => .Flag(Native.boolean(n) != 0),
         FORMAT_INT64 => .Integer(Native.int(n)),
         FORMAT_DOUBLE => .Real(Native.real(n)),
         FORMAT_ARRAY => {
             let items = Vec.new<Node>()
-            for i in 0..Native.count(n).to_u64() {
+            let count = child_count(n, budget)?
+            for i in 0..count {
                 let item = Slot {}
                 Native.child(n, i.to_i32(), mut item)
-                items.push(decode(item, depth + 1)?)
+                items.push(decode_item(item, depth + 1, mut budget)?)
             }
             .Array(move items)
         },
         FORMAT_MAP => {
             let fields = Vec.new<(str, Node)>()
-            for i in 0..Native.count(n).to_u64() {
+            let count = child_count(n, budget)?
+            for i in 0..count {
                 let item = Slot {}
                 Native.child(n, i.to_i32(), mut item)
-                fields.push((utf8(Native.key(n, i.to_i32()))?, decode(item, depth + 1)?))
+                let key = decode_text(Native.key(n, i.to_i32()), mut budget)?
+                fields.push((key, decode_item(item, depth + 1, mut budget)?))
             }
             .Object(move fields)
         },
         FORMAT_BYTES => {
-            let bytes = Vec.filled(Native.length(n).to_u64(), 0u8)
+            let size = Native.length(n).to_u64()
+            charge_bytes(mut budget, size)?
+            let bytes = Vec.filled(size, 0u8)
             Native.bytes(n, mut bytes.view_of_mut())
             .Bytes(move bytes)
         },

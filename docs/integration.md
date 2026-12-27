@@ -226,3 +226,30 @@ Unsupported operations propagate native errors.
 On macOS, `sh tests/opengl.sh` creates a CGL context and renders a known
 image into a texture through the native bridge. Exit 77 means no suitable
 context was available.
+
+## Resource limits
+
+Pass optional limits at startup. Choose values for your workload. For example,
+the following allows four extra clients and up to 32 registered schemes.
+
+```blood
+let player = mpv.Player.open(limits: mpv.Limits {
+    max_clients: 4, max_sources: 32,
+    max_memory_bytes: 67108864, max_feed_capacity: 1048576,
+    max_nodes: 100000, max_payload_bytes: 16777216,
+})?
+defer mpv.Player.close(move player)
+```
+
+- Removing a client restores a slot. The root is excluded.
+- Memory sources and feeds share the scheme count for the player's lifetime.
+  Only successful registrations count. Memory sources share a byte budget.
+  Feed capacity is bounded per buffer.
+- Each decoded Node tree gets a fresh budget. The root and each child count
+  once. Payload bytes include UTF-8 map keys, strings and binary data.
+  The existing nesting limit of 64 still applies.
+- Exceeding a configured limit returns `Error.LimitExceeded`, including in
+  `Reply` and `Value` results. A command may have run before decoding fails.
+  Defaults impose no additional quotas. These bounds cover wrapper operations.
+  Native decoding, cache usage, transient libmpv results, logs, plain string
+  properties and application-owned snapshots can consume additional memory.

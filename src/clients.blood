@@ -23,6 +23,7 @@ pub fn Player.client_name(p: Player) -> str needs { Native } fails { Error } {
 
 /// Create a separate queue without switching away from the current client.
 pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> ClientId needs { Native } fails { Error } {
+    if p.clients.len() - 1 >= p.limits.max_clients { fail .LimitExceeded("additional clients") }
     let child = provide { std.mem.Arena } {
         let s = cstring(name)?
         match kind {

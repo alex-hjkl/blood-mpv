@@ -1,0 +1,66 @@
+namespace mpv
+
+test "node limits count keys UTF-8 bytes and binary payloads per result" {
+    provide { Native } {
+        let p = Player.open(limits: Limits { max_nodes: 4, max_payload_bytes: 5 })?
+        defer Player.close(move p)
+        let exact = Node.Object([("k", .Array([.Text("é"), .Bytes([0u8, 255u8])]))])
+        p.set_node("user-data/test", exact)?
+        assert p.node("user-data/test")? == .Some(exact.clone())
+        assert p.node("user-data/test")? == .Some(exact.clone())
+        for oversized in [
+            Node.Array([.Null, .Null, .Null, .Null]),
+            Node.Object([("key", .Text("abc"))]),
+            Node.Array([.Text("éé"), .Bytes([1u8, 2u8])]),
+        ] {
+            p.set_node("user-data/test", oversized)?
+            assert (try p.node("user-data/test")) is .Err(.LimitExceeded(_))
+        }
+        assert p.node("pause")? is .Some(.Flag(_))
+    }
+}
+
+test "node limits apply to observations async replies and command results" {
+    provide { Native } {
+        let p = Player.open(limits: Limits { max_nodes: 1 }, paused: true, audio_output: .Some("null"))?
+        defer Player.close(move p)
+        assert (try p.command_result(["loadfile", TRACK, "replace"])) is .Err(.LimitExceeded(_))
+        p.observe_node(1, "playlist")?
+        p.get_async(2, "playlist")?
+        let seen = 0u64
+        for _ in 0..50 {
+            match p.wait(50) {
+                .Some(.Value { token: 1, result: .Err(.LimitExceeded(_)) }) => seen = seen | 1,
+                .Some(.Reply { token: 2, result: .Err(.LimitExceeded(_)) }) => seen = seen | 2,
+                _ => continue,
+            }
+            assert (try p.last_event_node()) is .Err(.LimitExceeded(_))
+            if seen == 3 { return }
+        }
+        assert false
+    }
+}
+
+test "registration limits charge only successful allocations" {
+    provide { Native } {
+        let limits = Limits { max_clients: 1, max_sources: 3, max_memory_bytes: 3, max_feed_capacity: 4 }
+        let p = Player.open(limits: limits)?
+        defer Player.close(move p)
+        let child = p.add_client("one", .Weak)?
+        assert (try p.add_client("two", .Strong)) is .Err(.LimitExceeded(_))
+        p.remove_client(child)?
+        let _ = p.add_client("two", .Strong)?
+        p.register_memory("first", [1u8, 2u8])?
+        assert (try p.register_memory("first", [1u8])) is .Err(.NativeFailure { .. })
+        assert (try p.register_memory("second", [1u8, 2u8])) is .Err(.LimitExceeded(_))
+        p.register_memory("second", [1u8])?
+        let oversized = try {
+            let f = p.register_feed("live", 5)?
+            Feed.cancel(move f)
+        }
+        assert oversized is .Err(.LimitExceeded(_))
+        let feed = p.register_feed("live", 4)?
+        Feed.cancel(move feed)
+        assert (try p.register_memory("third", [1u8])) is .Err(.LimitExceeded("registered sources"))
+    }
+}

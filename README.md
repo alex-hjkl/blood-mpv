@@ -107,6 +107,9 @@ asynchronous `EndReason.Failed { code, message }`. A stream can fail after
 `FileLoaded`. Other errors cover unavailable client versions, creation failure,
 invalid arguments and invalid UTF-8. Native codes are preserved.
 
+Set [resource limits](docs/integration.md#resource-limits) in `Config.limits`
+to bound Node decoding, additional clients and registered sources.
+
 ## Controls and properties
 
 | Methods | Behavior |
@@ -128,6 +131,8 @@ invalid arguments and invalid UTF-8. Native codes are preserved.
 `Option<mpv.Event>`. The event header and relevant payload are copied before
 the next wait can invalidate them. No mpv-owned pointer escapes.
 
+- Compare full `EntryId`, `ClientId` and `HookId` values. IDs include the owning
+  player. Native `raw()` numbers can repeat across players.
 - Pair `StartFile(id)` with `EndFile { id, reason }`. IDs distinguish repeated
   URLs even as indices shift. Reasons include `Eof`, `Stopped`, `Quit`,
   `Failed`, `Redirect` and `Unknown(code)`. On redirect re-read the playlist.
@@ -243,7 +248,9 @@ The measurement program uses `std.perf` because `blood bench` entry points
 cannot require `mpv.Native`. It reports three batches on the paused fixture.
 Compare timings on the same machine. Allocation counters cover the current
 Blood thread only. A regression test requires zero Blood heap allocations
-for warmed-up polling and position reads.
+for warmed-up polling, scalar reads, feed writes and software rendering.
+The C harness checks both wakeup pipe ends after teardown and injects each
+allocation failure in turn into input trees, streams and feed registration.
 
 For native semantics see the [client header](https://github.com/mpv-player/mpv/blob/v0.42.0/include/mpv/client.h),
 [commands and properties](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/input.rst),
