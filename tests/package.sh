@@ -3,6 +3,17 @@
 set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Reject stale permissions as well as undeclared native calls.
+python3 - <<'PYTHON'
+import re
+from pathlib import Path
+
+manifest = Path("package.blood").read_text().split("symbols:", 1)[1].split("]", 1)[0]
+allowed = set(re.findall(r'"([^"]+)"', manifest))
+used = set(re.findall(r'=\s*"([^"]+)"', Path("src/native.blood").read_text()))
+if allowed != used:
+    raise SystemExit(f"FFI symbol mismatch: unused {allowed - used}, missing {used - allowed}")
+PYTHON
 mkdir "$tmp/library" "$tmp/app"
 cp -R src package.blood workspace.blood examples "$tmp/library"
 (
