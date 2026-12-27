@@ -92,3 +92,25 @@ playlists. Keep credentials and signed URLs out of logs.
 
 [MIT](LICENSE) covers the bindings. See [mpv's licensing terms](https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright)
 for libmpv and its dependencies.
+
+## Rolling playback (0.2.0)
+
+Use the main branch or pin its commit for these APIs. The original load and
+append methods remain available.
+
+```blood
+let first = player.load_with(url, mpv.LoadOptions { start: .Some(42.0) })?
+let next = player.append_entry(next_url)?
+```
+
+Both IDs come from the native command result. Match them against StartFile
+and EndFile events, including when a previous load still has pending events.
+The start offset applies only to the first entry. Loading can still fail
+asynchronously. For a two-entry rolling queue, replace_next(url) clears
+everything except the playing entry before appending. Use clear_queue()
+to remove the successor. These edits are not atomic.
+
+Subscribe with player.observe_playback(1, .Paused)? and match Event.Value
+by token. Paused and Buffering yield flags, Position and Duration are seconds,
+and Volume is a percentage. Handle unavailable values during transitions.
+Use player.unobserve(1)? to unsubscribe.

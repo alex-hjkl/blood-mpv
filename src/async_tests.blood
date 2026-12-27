@@ -130,3 +130,23 @@ test "owned byte arrays survive native result release" {
         assert bytes == [97u8, 98u8, 99u8]
     }
 }
+
+test "load options and rolling playlist preserve native entry identities" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        assert (try p.load_with(TRACK, LoadOptions { start: .Some(-1.0) })) is .Err(.InvalidArgument(_))
+        let first = p.load_with(TRACK, LoadOptions { start: .Some(0.01) })?
+        let second = p.append_entry(TRACK)?
+        assert first == p.entry_id(0)?
+        assert second == p.entry_id(1)?
+        let third = p.replace_next(TRACK)?
+        assert third != second && third == p.entry_id(1)?
+        assert first == p.entry_id(0)? && p.playlist_count()? == 2
+        p.observe_playback(55, .Paused)?
+        for _ in 0..50 {
+            if p.wait(50) is .Some(.Value { token: 55, result: .Ok(.Flag(true)) }) { return }
+        }
+        assert false
+    }
+}

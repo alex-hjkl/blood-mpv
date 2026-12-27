@@ -84,3 +84,55 @@ pub fn Player.seek_by(p: Player, seconds: f64) needs { Native } fails { Error } 
     let arg = "$seconds"
     p.command(["seek", arg, "relative+exact"])?
 }
+
+/// Per-entry options. The start position is in seconds and never affects later entries.
+@derive(Copy)
+pub struct LoadOptions { start: Option<f64> = .None }
+
+priv fn load_entry(p: Player, source: str, mode: str, options: LoadOptions) -> EntryId
+    needs { Native } fails { Error } {
+    if source.is_empty() { fail .InvalidArgument("empty source") }
+    let result = if options.start is .Some(seconds) {
+        if !seconds.is_finite() || seconds < 0.0 { fail .InvalidArgument("start") }
+        let offset = "start=$seconds"
+        p.command_result(["loadfile", source, mode, "-1", offset])?
+    } else {
+        p.command_result(["loadfile", source, mode])?
+    }
+    let .Some(.Integer(raw)) = result.field("playlist_entry_id") else {
+        fail .InvalidArgument("missing playlist_entry_id in loadfile result")
+    }
+    EntryId { owner: p.owner, raw }
+}
+
+/// Replace the playlist and return the new entry identity, not a readiness signal.
+pub fn Player.load_with(p: Player, source: str, options: LoadOptions) -> EntryId needs { Native } fails { Error } {
+    load_entry(p, source, "replace", options)?
+}
+
+pub fn Player.append_entry(p: Player, source: str) -> EntryId needs { Native } fails { Error } {
+    load_entry(p, source, "append", LoadOptions {})?
+}
+
+/// For a rolling two-entry playlist. Removes ALL other entries before appending.
+/// Not atomic. If append fails, the previous successor has already been removed.
+pub fn Player.replace_next(p: Player, source: str) -> EntryId needs { Native } fails { Error } {
+    if source.is_empty() || source.contains("\0") { fail .InvalidArgument("invalid source") }
+    p.clear_queue()?
+    p.append_entry(source)?
+}
+
+@derive(Copy, Eq, Show)
+pub enum PlaybackProperty { Position, Duration, Paused, Volume, Buffering }
+
+/// Subscribe to typed playback properties. Values arrive as Event.Value with the supplied token.
+pub fn Player.observe_playback(p: Player, token: u64, property: PlaybackProperty) needs { Native } fails { Error } {
+    let name = match property {
+        .Position => "time-pos"
+        .Duration => "duration"
+        .Paused => "pause"
+        .Volume => "volume"
+        .Buffering => "paused-for-cache"
+    }
+    p.observe_node(token, name)?
+}
