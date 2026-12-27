@@ -94,13 +94,13 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
         EVENT_GET_REPLY | EVENT_SET_REPLY | EVENT_COMMAND_REPLY => .Reply { token: e.token, result: try reply(raw, e.error) },
         EVENT_START_FILE if e.data != 0 => {
             let start = Start { id: 0 }
-            let _ = Native.copy_start(mut start, Handle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<Start>()))
-            .StartFile(EntryId { raw: start.id })
+            let _ = Native.copy_start(mut start, PayloadHandle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<Start>()))
+            .StartFile(EntryId { owner: p.owner, raw: start.id })
         },
         EVENT_END_FILE if e.data != 0 => {
             let end = End { reason: 0, error: 0, id: 0 }
-            let _ = Native.copy_end(mut end, Handle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<End>()))
-            .EndFile { id: EntryId { raw: end.id }, reason: end_reason(end) }
+            let _ = Native.copy_end(mut end, PayloadHandle { raw: e.data }, std.ffi.CSize.from_u64(std.mem.size_of<End>()))
+            .EndFile { id: EntryId { owner: p.owner, raw: end.id }, reason: end_reason(end) }
         },
         EVENT_FILE_LOADED => .FileLoaded,
         EVENT_MESSAGE => {
@@ -123,7 +123,7 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
         EVENT_HOOK => {
             // libmpv reuses the registration ID on subsequent loads.
             p.hook_sequence += 1
-            let id = HookId { raw: Native.hook_id(raw), sequence: p.hook_sequence }
+            let id = HookId { owner: p.owner, raw: Native.hook_id(raw), sequence: p.hook_sequence }
             p.clients[p.active].hooks.push(id)
             .Hook { token: e.token, id, name: Native.hook_name(raw).to_str() ?? "<invalid UTF-8>" }
         },
@@ -132,7 +132,7 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
     .Some(event)
 }
 
-priv fn reply(raw: Handle, code: i32) -> Node needs { Native } fails { Error } {
+priv fn reply(raw: EventHandle, code: i32) -> Node needs { Native } fails { Error } {
     check(code)?
     let n = Slot {}
     if Native.reply(raw, mut n) == 0 { return .Null }

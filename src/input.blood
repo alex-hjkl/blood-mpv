@@ -1,7 +1,7 @@
 namespace mpv
 
 // Each slot starts zeroed (MPV_FORMAT_NONE) and is visited exactly once.
-priv fn encode(n: Handle, value: Node, depth: u32) needs { Native, std.mem.Arena } fails { Error } {
+priv fn encode(n: InputHandle, value: Node, depth: u32) needs { Native, std.mem.Arena } fails { Error } {
     if depth > 64 { fail .InvalidArgument("node nesting exceeds 64") }
     match value {
         .Null => {},
@@ -30,7 +30,7 @@ priv fn encode(n: Handle, value: Node, depth: u32) needs { Native, std.mem.Arena
     }
 }
 
-priv fn input(value: Node) -> Handle needs { Native, std.mem.Arena } fails { Error } {
+priv fn input(value: Node) -> InputHandle needs { Native, std.mem.Arena } fails { Error } {
     let .Some(n) = Native.input() else { fail .CreationFailed }
     errdefer Native.input_free(n)
     encode(n, value, 0)?

@@ -52,7 +52,7 @@ priv fn validate_bearer(token: str) fails { Error } {
     }
 }
 
-priv fn configure_network(h: Handle, network: Network) needs { Native } fails { Error } {
+priv fn configure_network(h: ClientHandle, network: Network) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
         let fields: Vec<Node> = []
         let authorization = network.bearer_token is .Some(_)

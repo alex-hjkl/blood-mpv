@@ -169,3 +169,20 @@ test "a delayed hook continuation cannot resume the next load" {
         }
     }
 }
+
+test "IDs from independent players cannot alias" {
+    provide { Native } {
+        let a = silent()?
+        defer Player.close(move a)
+        let b = silent()?
+        defer Player.close(move b)
+        let child = a.add_client("listener", .Strong)?
+        let local = b.add_client("listener", .Strong)?
+        assert (try b.select_client(child)) is .Err(.InvalidArgument(_))
+        assert (try b.remove_client(child)) is .Err(.InvalidArgument(_))
+        b.select_client(local)?
+        a.append(TRACK)?
+        b.append(TRACK)?
+        assert a.entry_id(0)? != b.entry_id(0)?
+    }
+}

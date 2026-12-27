@@ -6,6 +6,7 @@
 #include <mpv/render_gl.h>
 #include <mpv/stream_cb.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 
 // The root from mpv_get_property is owned. Child and reply snapshots only
@@ -121,6 +122,12 @@ int bmpv_init(mpv_handle *h) {
 #endif
     }
     return MPV_ERROR_UNINITIALIZED;
+}
+
+// Native client IDs are scoped to a core. Addresses can be reused after close.
+uint64_t bmpv_next_owner(void) {
+    static _Atomic uint64_t next = 1;
+    return atomic_fetch_add_explicit(&next, 1, memory_order_relaxed);
 }
 
 resources *bmpv_new(mpv_handle *h) {

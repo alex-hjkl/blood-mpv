@@ -42,12 +42,12 @@ priv fn validate_scheme(scheme: str) fails { Error } {
 }
 
 /// Single producer for one sequential open. Finish or cancel even if playback fails.
-pub linear struct Feed { priv handle: Handle }
+pub linear struct Feed { priv handle: FeedHandle }
 
 pub fn Player.register_feed(mut p: Player, scheme: str, capacity: u32) -> Feed needs { Native } fails { Error } {
     validate_scheme(scheme)?
     if capacity == 0 { fail .InvalidArgument("empty feed buffer") }
-    let out: Option<Handle> = .None
+    let out: Option<FeedHandle> = .None
     provide { std.mem.Arena } {
         check(Native.feed(p.resources, cstring(scheme)?, capacity, mut out))?
     }

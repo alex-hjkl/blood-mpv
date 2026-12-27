@@ -2,19 +2,19 @@ namespace mpv
 
 // The owner keeps every queue alive and detaches children before closing the core.
 priv struct Connection {
-    handle: Handle
-    queue: Handle
-    last: Option<Handle> = .None
+    handle: ClientHandle
+    queue: ResourcesHandle
+    last: Option<EventHandle> = .None
     kind: i32 = 0
     hooks: Vec<HookId> = []
 }
 
-priv fn active_handle(p: Player) -> Handle { p.clients[p.active].handle }
+priv fn active_handle(p: Player) -> ClientHandle { p.clients[p.active].handle }
 
 @derive(Copy, Eq, Show) pub enum ClientKind { Strong, Weak }
 
 pub fn Player.client_id(p: Player) -> ClientId needs { Native } {
-    ClientId { raw: Native.client_id(active_handle(p)) }
+    ClientId { owner: p.owner, raw: Native.client_id(active_handle(p)) }
 }
 
 pub fn Player.client_name(p: Player) -> str needs { Native } fails { Error } {
@@ -34,10 +34,11 @@ pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> ClientId
     errdefer Native.detach(h)
     let .Some(queue) = Native.resources(h) else { fail .CreationFailed }
     p.clients.push(Connection { handle: h, queue })
-    ClientId { raw: Native.client_id(h) }
+    ClientId { owner: p.owner, raw: Native.client_id(h) }
 }
 
 priv fn client_index(p: Player, id: ClientId) -> u64 needs { Native } fails { Error } {
+    if id.owner != p.owner { fail .InvalidArgument("client belongs to another player") }
     for i in 0..p.clients.len() {
         if Native.client_id(p.clients[i].handle) == id.raw { return i }
     }
