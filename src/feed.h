@@ -27,7 +27,7 @@ typedef struct feed {
     unsigned refs;
     int opened, eof, cancelled;
     size_t start, used, capacity;
-    unsigned char data[];
+    unsigned char *data;
 } feed;
 
 static void feed_release(feed *f) {
@@ -39,14 +39,24 @@ static void feed_release(feed *f) {
         pthread_cond_destroy(&f->ready);
         pthread_mutex_destroy(&f->mutex);
 #endif
+        free(f->data);
         free(f);
     }
+}
+
+// Only the ring is disposable while mpv still holds the callback cookie.
+// Call with the mutex held after cancellation or once EOF is drained.
+static void feed_discard_locked(feed *f) {
+    free(f->data);
+    f->data = NULL;
+    f->used = 0;
 }
 
 static void feed_cancel(void *cookie) {
     feed *f = cookie;
     feed_lock(f);
     f->cancelled = 1;
+    feed_discard_locked(f);
     feed_signal(f);
     feed_unlock(f);
 }
@@ -65,6 +75,7 @@ static int64_t feed_read(void *cookie, char *out, uint64_t len) {
     if (n) memcpy(out, f->data + f->start, n);
     f->start = (f->start + n) % f->capacity;
     f->used -= n;
+    if (f->eof && !f->used) feed_discard_locked(f);
     feed_unlock(f);
     return (int64_t)n;
 }
@@ -105,6 +116,7 @@ void bmpv_finish(feed *f, int cancel) {
     feed_lock(f);
     if (cancel) f->cancelled = 1;
     f->eof = 1;
+    if (cancel || !f->used) feed_discard_locked(f);
     feed_signal(f);
     feed_unlock(f);
     feed_release(f);

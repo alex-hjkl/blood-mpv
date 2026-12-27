@@ -29,7 +29,7 @@ pub fn Player.set_replaygain(p: Player, mode: ReplayGain) needs { Native } fails
 
 pub fn Player.speed(p: Player) -> f64 needs { Native } fails { Error } {
     let out = [0.0f64]
-    check(Native.number(p.handle, c"speed", FORMAT_DOUBLE, mut out))?
+    check(Native.number(active_handle(p), c"speed", FORMAT_DOUBLE, mut out))?
     out[0]
 }
 

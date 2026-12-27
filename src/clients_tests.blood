@@ -143,3 +143,29 @@ test "playlist redirect replaces entry with target media" {
         assert false
     }
 }
+
+test "a delayed hook continuation cannot resume the next load" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        p.add_hook(15, "on_load", 0)?
+        let previous: Option<HookId> = .None
+        for _ in 0..2 {
+            p.load(TRACK)?
+            let resumed = false
+            for _ in 0..40 {
+                if p.wait(50) is .Some(.Hook { id, .. }) {
+                    if previous is .Some(old) {
+                        assert (try p.continue_hook(old)) is .Err(.InvalidArgument(_))
+                    }
+                    p.continue_hook(id)?
+                    previous = .Some(id)
+                    resumed = true
+                    break
+                }
+            }
+            assert resumed
+            await_restart(mut p)?
+        }
+    }
+}

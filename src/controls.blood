@@ -56,7 +56,7 @@ pub fn Player.stop(p: Player) needs { Native } fails { Error } {
 }
 
 pub fn Player.set_paused(p: Player, paused: bool) needs { Native } fails { Error } {
-    check(Native.set(p.handle, c"pause", yes_no(paused)))?
+    check(Native.set(active_handle(p), c"pause", yes_no(paused)))?
 }
 
 pub fn Player.toggle_pause(p: Player) needs { Native } fails { Error } {
@@ -64,7 +64,7 @@ pub fn Player.toggle_pause(p: Player) needs { Native } fails { Error } {
 }
 
 pub fn Player.set_muted(p: Player, muted: bool) needs { Native } fails { Error } {
-    check(Native.set(p.handle, c"mute", yes_no(muted)))?
+    check(Native.set(active_handle(p), c"mute", yes_no(muted)))?
 }
 
 /// Percent of nominal volume. mpv enforces its configured upper limit.

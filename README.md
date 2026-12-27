@@ -119,7 +119,7 @@ invalid arguments and invalid UTF-8. Native codes are preserved.
 | `set_muted(bool)`, `muted()`, `set_volume(percent)`, `volume()` | 100 is nominal volume. mpv enforces its volume limit. |
 | `seek_to(seconds)`, `seek_by(seconds)`, `seekable()` | Exact seeks, with signed relative offsets. Watch for `PlaybackRestart` after seeking. |
 | `position()`, `duration()` | Optional seconds as f64. Unavailable values stay distinct from zero. |
-| `metadata()`, `tag(key)` | Optional title, artist and album, or a single tag. Separate reads can straddle a track change. |
+| `metadata()`, `tag(key)` | One snapshot of title, artist and album, or a single tag. |
 | `property(name)` | Owned UTF-8 text. Unavailable values return `.None`, unknown property names fail. |
 
 ### Events and identity
@@ -222,8 +222,10 @@ Use `--seed N` for one model or stress case, or pass the reported token to
 `blood test --replay TOKEN`. The nightly and manual workflows run the longer
 campaign on both macOS and Linux.
 
-- The playlist model compares the ordered IDs and current index after each
-  edit. It holds the active item paused to prevent EOF during a sequence.
+- The playlist models check IDs and selection after edits, navigation and
+  removal of the playing entry. Playback stays paused to prevent EOF.
+- The client model checks selection and reply routing as queues are removed.
+  Generated Node trees round-trip through native user data, including bytes.
 - Each stress case checks 64 replies for duplicates, missing tokens and
   incorrect types, then closes the player with an outstanding load and reads.
 - The VM fuzzer generates header names, delimiters and bearer credentials.

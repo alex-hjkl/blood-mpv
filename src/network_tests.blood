@@ -4,7 +4,7 @@ test "reject header injection and malformed bearer credentials" {
     for name in ["", "Bad Name", "A:B", "A\r\nX", "Bad\0"] {
         assert (try validate_header(name, "value")) is .Err(.InvalidArgument(_))
     }
-    for value in ["a\rb", "a\nb", "a\0b", "a\\"] {
+    for value in ["a\rb", "a\nb", "a\0b", "a\x7f"] {
         assert (try validate_header("X-Test", value)) is .Err(.InvalidArgument(_))
     }
     for token in ["", "=abc", "a=b", "a b", "a,b", "a\nX:b"] {
@@ -40,5 +40,28 @@ test "bearer token conflicts with explicit Authorization regardless of case" {
         let .Some(h) = Native.create() else { fail Error.CreationFailed }
         defer Native.destroy(h)
         assert (try configure_network(h, config.network)) is .Err(.InvalidArgument(_))
+    }
+}
+
+test "memory cache overrides disk caching from config" {
+    provide { Native } {
+        for mode in [Cache.Auto, Cache.Memory] {
+            let p = Player.open(config_file: .Some("fixtures/disk-cache.conf"), network: Network { cache: mode.clone() })?
+            defer Player.close(move p)
+            assert p.property("cache-on-disk")? == if mode is .Auto { .Some("yes") } else { .Some("no") }
+        }
+    }
+}
+
+test "typed HTTP fields preserve commas and trailing backslashes" {
+    provide { Native } {
+        let p = Player.open(network: Network {
+            headers: [("X-Test", "a,b\\"), ("X-Next", "ok")],
+        })?
+        defer Player.close(move p)
+        let .Some(.Array(fields)) = p.node("http-header-fields")? else { assert false; return }
+        assert fields.len() == 2
+        assert fields[0].as_str() == .Some("X-Test: a,b\\")
+        assert fields[1].as_str() == .Some("X-Next: ok")
     }
 }

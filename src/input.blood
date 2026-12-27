@@ -42,7 +42,7 @@ pub fn Player.command_node(p: Player, args: Node) -> Node needs { Native } fails
     provide { std.mem.Arena } {
         let n = input(args)?
         defer Native.input_free(n)
-        check(Native.command_node(p.handle, n, mut result))?
+        check(Native.command_node(active_handle(p), n, mut result))?
     }
     defer Native.release(mut result)
     decode(result, 0)?
@@ -52,7 +52,7 @@ pub fn Player.command_node_async(p: Player, token: u64, args: Node) needs { Nati
     provide { std.mem.Arena } {
         let n = input(args)?
         defer Native.input_free(n)
-        check(Native.command_node_async(p.handle, token, n))?
+        check(Native.command_node_async(active_handle(p), token, n))?
     }
 }
 
@@ -60,7 +60,7 @@ pub fn Player.set_node(p: Player, name: str, value: Node) needs { Native } fails
     provide { std.mem.Arena } {
         let n = input(value)?
         defer Native.input_free(n)
-        check(Native.set_node(p.handle, cstring(name)?, FORMAT_NODE, n))?
+        check(Native.set_node(active_handle(p), cstring(name)?, FORMAT_NODE, n))?
     }
 }
 
@@ -68,10 +68,10 @@ pub fn Player.set_node_async(p: Player, token: u64, name: str, value: Node) need
     provide { std.mem.Arena } {
         let n = input(value)?
         defer Native.input_free(n)
-        check(Native.set_node_async(p.handle, token, cstring(name)?, FORMAT_NODE, n))?
+        check(Native.set_node_async(active_handle(p), token, cstring(name)?, FORMAT_NODE, n))?
     }
 }
 
 pub fn Player.delete_property(p: Player, name: str) needs { Native } fails { Error } {
-    provide { std.mem.Arena } { check(Native.delete(p.handle, cstring(name)?))? }
+    provide { std.mem.Arena } { check(Native.delete(active_handle(p), cstring(name)?))? }
 }

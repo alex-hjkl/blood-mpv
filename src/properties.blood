@@ -4,7 +4,7 @@ namespace mpv
 pub fn Player.property(p: Player, name: str) -> Option<str> needs { Native } fails { Error } {
     let value: Option<std.ffi.CStr> = .None
     let code = provide { std.mem.Arena } {
-        Native.get(p.handle, cstring(name)?, FORMAT_STRING, mut value)
+        Native.get(active_handle(p), cstring(name)?, FORMAT_STRING, mut value)
     }
     if code == ERR_UNAVAILABLE { return .None }
     check(code)?
@@ -15,7 +15,7 @@ pub fn Player.property(p: Player, name: str) -> Option<str> needs { Native } fai
 
 priv fn number(p: Player, name: std.ffi.CStr) -> Option<f64> needs { Native } fails { Error } {
     let out = [0.0f64]
-    let code = Native.number(p.handle, name, FORMAT_DOUBLE, mut out)
+    let code = Native.number(active_handle(p), name, FORMAT_DOUBLE, mut out)
     if code == ERR_UNAVAILABLE { return .None }
     check(code)?
     .Some(out[0])
@@ -23,13 +23,13 @@ priv fn number(p: Player, name: std.ffi.CStr) -> Option<f64> needs { Native } fa
 
 priv fn integer(p: Player, name: std.ffi.CStr) -> i64 needs { Native } fails { Error } {
     let out = [0i64]
-    check(Native.integer(p.handle, name, FORMAT_INT64, mut out))?
+    check(Native.integer(active_handle(p), name, FORMAT_INT64, mut out))?
     out[0]
 }
 
 priv fn flag(p: Player, name: std.ffi.CStr) -> bool needs { Native } fails { Error } {
     let out = [0i32]
-    check(Native.flag(p.handle, name, FORMAT_FLAG, mut out))?
+    check(Native.flag(active_handle(p), name, FORMAT_FLAG, mut out))?
     out[0] != 0
 }
 
@@ -47,7 +47,7 @@ pub fn Player.seekable(p: Player) -> bool needs { Native } fails { Error } {
 
 pub fn Player.volume(p: Player) -> f64 needs { Native } fails { Error } {
     let out = [0.0f64]
-    check(Native.number(p.handle, c"volume", FORMAT_DOUBLE, mut out))?
+    check(Native.number(active_handle(p), c"volume", FORMAT_DOUBLE, mut out))?
     out[0]
 }
 
@@ -91,11 +91,15 @@ pub fn Player.tag(p: Player, key: str) -> Option<str> needs { Native } fails { E
     }
 }
 
-/// Independent reads, so a track change can occur between fields.
+/// Read all tags from one snapshot, including files with uppercase tag names.
 pub fn Player.metadata(p: Player) -> Metadata needs { Native } fails { Error } {
-    Metadata {
-        title: p.tag("title")?,
-        artist: p.tag("artist")?,
-        album: p.tag("album")?,
+    let tags = Metadata { title: .None, artist: .None, album: .None }
+    let .Some(.Object(fields)) = p.node("metadata")? else { return tags }
+    for (name, value) in fields {
+        let .Text(text) = value else { continue }
+        if std.text.eq_ignore_ascii_case(name, "title") { tags.title = .Some(text.clone()) }
+        else if std.text.eq_ignore_ascii_case(name, "artist") { tags.artist = .Some(text.clone()) }
+        else if std.text.eq_ignore_ascii_case(name, "album") { tags.album = .Some(text.clone()) }
     }
+    tags
 }

@@ -9,14 +9,16 @@ priv struct Connection {
     hooks: Vec<HookId> = []
 }
 
+priv fn active_handle(p: Player) -> Handle { p.clients[p.active].handle }
+
 @derive(Copy, Eq, Show) pub enum ClientKind { Strong, Weak }
 
 pub fn Player.client_id(p: Player) -> ClientId needs { Native } {
-    ClientId { raw: Native.client_id(p.handle) }
+    ClientId { raw: Native.client_id(active_handle(p)) }
 }
 
 pub fn Player.client_name(p: Player) -> str needs { Native } fails { Error } {
-    utf8(Native.client_name(p.handle))?
+    utf8(Native.client_name(active_handle(p)))?
 }
 
 /// Create a separate queue without switching away from the current client.
@@ -24,8 +26,8 @@ pub fn Player.add_client(mut p: Player, name: str, kind: ClientKind) -> ClientId
     let child = provide { std.mem.Arena } {
         let s = cstring(name)?
         match kind {
-            .Strong => Native.client(p.handle, s),
-            .Weak => Native.weak_client(p.handle, s),
+            .Strong => Native.client(active_handle(p), s),
+            .Weak => Native.weak_client(active_handle(p), s),
         }
     }
     let .Some(h) = child else { fail .CreationFailed }
@@ -45,7 +47,6 @@ priv fn client_index(p: Player, id: ClientId) -> u64 needs { Native } fails { Er
 pub fn Player.select_client(mut p: Player, id: ClientId) needs { Native } fails { Error } {
     let index = client_index(p, id)?
     p.active = index
-    p.handle = p.clients[index].handle
 }
 
 /// Removing the selected client switches back to the original client.
@@ -57,21 +58,20 @@ pub fn Player.remove_client(mut p: Player, id: ClientId) needs { Native } fails 
     }
     if p.active == index { p.active = 0 }
     else if p.active > index { p.active -= 1 }
-    p.handle = p.clients[p.active].handle
     Native.dispose_client(removed.queue)
 }
 
-pub fn Player.wait_async(p: Player) needs { Native } { Native.wait_async(p.handle) }
-pub fn Player.wakeup(p: Player) needs { Native } { Native.interrupt(p.handle) }
-pub fn Player.time_ns(p: Player) -> i64 needs { Native } { Native.clock_ns(p.handle) }
+pub fn Player.wait_async(p: Player) needs { Native } { Native.wait_async(active_handle(p)) }
+pub fn Player.wakeup(p: Player) needs { Native } { Native.interrupt(active_handle(p)) }
+pub fn Player.time_ns(p: Player) -> i64 needs { Native } { Native.clock_ns(active_handle(p)) }
 
 pub fn Player.load_config(p: Player, path: str) needs { Native } fails { Error } {
-    provide { std.mem.Arena } { check(Native.load_config(p.handle, cstring(path)?))? }
+    provide { std.mem.Arena } { check(Native.load_config(active_handle(p), cstring(path)?))? }
 }
 
 /// Formatted for display. mpv returns NULL for both missing and unavailable properties.
 pub fn Player.osd_property(p: Player, name: str) -> Option<str> needs { Native } fails { Error } {
-    let value = provide { std.mem.Arena } { Native.osd(p.handle, cstring(name)?) }
+    let value = provide { std.mem.Arena } { Native.osd(active_handle(p), cstring(name)?) }
     let .Some(s) = value else { return .None }
     defer Native.free(s)
     .Some(utf8(s)?)

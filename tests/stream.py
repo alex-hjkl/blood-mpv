@@ -42,6 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if self.path == "/stall":
+            assert self.headers.get_all("X-Test") == ["a,b\\"]
             # Withhold the response until closing the player cancels the read.
             stalled.set()
             self.connection.settimeout(12)
@@ -86,7 +87,7 @@ class LoopbackServer(ThreadingHTTPServer):
 
 # Keep the normal network timeout much longer than the subprocess deadline.
 # Returning from main exercises Player.close while load is still pending.
-close_source = """
+close_source = r"""
 namespace examples.cancel
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { mpv.Error } {
@@ -95,7 +96,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { mpv.Error } {
         let .Some(token) = std.sys.Env.var("MPV_PLAY_BEARER") else { return 2 }
         let config = mpv.Config { paused: true, audio_output: .Some("null") }
         config.network.bearer_token = .Some(token)
-        config.network.headers = [("X-Player", "Blood, mpv")]
+        config.network.headers = [("X-Player", "Blood, mpv"), ("X-Test", "a,b\\")]
         let player = mpv.Player.open(config)?
         defer mpv.Player.close(move player)
         player.load(url)?

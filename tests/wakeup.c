@@ -34,12 +34,55 @@ static void check_streams(resources *r) {
     for (int i = 0; i < 4; ++i) assert(pthread_join(workers[i], NULL) == 0);
 }
 
+static void *read_cancelled_feed(void *opaque) {
+    char byte;
+    assert(feed_read(opaque, &byte, 1) == -1);
+    return NULL;
+}
+
+static void check_feeds(resources *r) {
+    feed *f;
+    mpv_stream_cb_info info;
+    const unsigned char bytes[] = "abcd";
+    char out[4];
+    assert(bmpv_feed(r, "drain", 4, &f) == 0);
+    assert(bmpv_write(f, bytes, 4) == 4);
+    bmpv_finish(f, 0);
+    assert(feed_open(f, "drain://", &info) == 0);
+    assert(info.read_fn(f, out, 2) == 2 && f->data);
+    assert(info.read_fn(f, out + 2, 2) == 2 && !f->data);
+    assert(memcmp(out, bytes, 4) == 0);
+    assert(info.read_fn(f, out, 4) == 0);
+    info.close_fn(f);
+
+    assert(bmpv_feed(r, "emptyfeed", 4, &f) == 0);
+    bmpv_finish(f, 0);
+    assert(!f->data && feed_read(f, out, 4) == 0);
+
+    assert(bmpv_feed(r, "closedfeed", 4, &f) == 0);
+    assert(feed_open(f, "closedfeed://", &info) == 0);
+    assert(bmpv_write(f, bytes, 4) == 4);
+    info.close_fn(f);
+    assert(!f->data && bmpv_write(f, bytes, 4) == -1);
+    bmpv_finish(f, 0);
+
+    assert(bmpv_feed(r, "cancelledfeed", 4, &f) == 0);
+    assert(feed_open(f, "cancelledfeed://", &info) == 0);
+    pthread_t reader;
+    assert(pthread_create(&reader, NULL, read_cancelled_feed, f) == 0);
+    bmpv_finish(f, 1);
+    assert(pthread_join(reader, NULL) == 0);
+    assert(!f->data);
+    info.close_fn(f);
+}
+
 int main(void) {
     mpv_handle *h = mpv_create();
     assert(h && mpv_initialize(h) == 0);
     resources *r = bmpv_new(h);
     assert(r);
     check_streams(r);
+    check_feeds(r);
     struct pollfd fd = {.fd = (int)bmpv_wakeup(r), .events = POLLIN};
     assert(fd.fd >= 0);
     assert(poll(&fd, 1, 1000) == 1 && (fd.revents & POLLIN));

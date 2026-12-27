@@ -157,7 +157,8 @@ the root. Closing the player detaches all children before terminating mpv.
   the selected client. Script messages arrive as `.Message(args)`.
 - `p.add_hook(15, "on_load", 0)?` registers a hook for the client's lifetime.
   On `.Hook { token, id, name }`, call `p.continue_hook(id)?` on that same
-  client exactly once, including on error paths. A pending hook can stall
+  client exactly once, including on error paths. Keep the full `HookId` for
+  each invocation. Its native `raw()` value can repeat on the next load. A pending hook can stall
   playback. Use a removable client for temporary hooks.
 - `p.last_event_name()?` distinguishes command, get and set replies.
   `p.last_event_node()?` returns mpv's event map, including playlist insertion
@@ -187,8 +188,10 @@ on a native condition variable and never calls Blood on a foreign thread.
 Finish or cancel on every error path. Do not wait for FileLoaded before
 feeding data, since opening requires input. The player also cancels pending
 reads on shutdown. A surviving producer then reports `StreamClosed`.
-The buffer remains allocated until both owners release it. Avoid creating
-unbounded numbers of schemes on a long-lived player.
+Cancellation or reader close frees the buffer immediately. After finish,
+the buffer is freed as soon as the last byte is read, or immediately if
+already empty. Each scheme keeps a small registration until player shutdown,
+so avoid creating unbounded numbers of schemes on a long-lived player.
 
 ## OpenGL and presentation timing
 

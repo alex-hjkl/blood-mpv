@@ -51,12 +51,12 @@ pub enum Event {
 /// reread its current value on Changed. mpv can coalesce multiple updates.
 pub fn Player.observe(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.observe(p.handle, token, cstring(name)?, FORMAT_NONE))?
+        check(Native.observe(active_handle(p), token, cstring(name)?, FORMAT_NONE))?
     }
 }
 
 pub fn Player.unobserve(p: Player, token: u64) needs { Native } fails { Error } {
-    check(Native.unobserve(p.handle, token))?
+    check(Native.unobserve(active_handle(p), token))?
 }
 
 priv fn end_reason(end: End) -> EndReason needs { Native } {
@@ -78,7 +78,7 @@ pub fn Player.poll(mut p: Player) -> Option<Event> needs { Native } {
 /// Wait up to timeout_ms milliseconds. The exclusive borrow covers both
 /// mpv_wait_event and the copy, since the next wait invalidates its result.
 pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Native } {
-    let raw = Native.wait(p.handle, timeout_ms.to_f64() / 1000.0)
+    let raw = Native.wait(active_handle(p), timeout_ms.to_f64() / 1000.0)
     let e = Header { kind: 0, error: 0, token: 0, data: 0 }
     let _ = Native.copy(mut e, raw, std.ffi.CSize.from_u64(std.mem.size_of<Header>()))
     p.clients[p.active].kind = e.kind
@@ -121,7 +121,9 @@ pub fn Player.wait(mut p: Player, timeout_ms: u32) -> Option<Event> needs { Nati
         },
         EVENT_QUEUE_OVERFLOW => .QueueOverflow,
         EVENT_HOOK => {
-            let id = HookId { raw: Native.hook_id(raw) }
+            // libmpv reuses the registration ID on subsequent loads.
+            p.hook_sequence += 1
+            let id = HookId { raw: Native.hook_id(raw), sequence: p.hook_sequence }
             p.clients[p.active].hooks.push(id)
             .Hook { token: e.token, id, name: Native.hook_name(raw).to_str() ?? "<invalid UTF-8>" }
         },
@@ -138,17 +140,17 @@ priv fn reply(raw: Handle, code: i32) -> Node needs { Native } fails { Error } {
 }
 
 pub fn Player.add_hook(p: Player, token: u64, name: str, priority: i32) needs { Native } fails { Error } {
-    provide { std.mem.Arena } { check(Native.hook(p.handle, token, cstring(name)?, priority))? }
+    provide { std.mem.Arena } { check(Native.hook(active_handle(p), token, cstring(name)?, priority))? }
 }
 
 /// mpv requires the receiving client to resume each hook exactly once.
 pub fn Player.continue_hook(mut p: Player, id: HookId) needs { Native } fails { Error } {
     for i in 0..p.clients[p.active].hooks.len() {
         if p.clients[p.active].hooks[i] == id {
+            check(Native.resume(active_handle(p), id.raw))?
             let _ = try { p.clients[p.active].hooks.remove(i)? } catch {
                 std.NotFound {} => fail .InvalidArgument("unknown hook")
             }
-            check(Native.resume(p.handle, id.raw))?
             return
         }
     }
@@ -167,7 +169,7 @@ pub fn Player.request_event(p: Player, event: Notification, enabled: bool) needs
         .AudioReconfigured => EVENT_AUDIO_RECONFIG, .Seek => EVENT_SEEK,
         .PlaybackRestart => EVENT_PLAYBACK_RESTART,
     }
-    check(Native.request_event(p.handle, kind, if enabled { 1 } else { 0 }))?
+    check(Native.request_event(active_handle(p), kind, if enabled { 1 } else { 0 }))?
 }
 
 pub fn Player.last_event_name(p: Player) -> Option<str> needs { Native } fails { Error } {

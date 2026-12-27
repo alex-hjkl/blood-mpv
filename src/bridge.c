@@ -11,6 +11,17 @@
 // The root from mpv_get_property is owned. Child and reply snapshots only
 // borrow their contents until the root is freed or the next wait, respectively.
 _Static_assert(sizeof(mpv_node) == 16 && offsetof(mpv_node, format) == 8, "node ABI");
+_Static_assert(sizeof(void *) == 8 && sizeof(mpv_event_id) == 4, "64-bit client ABI");
+_Static_assert(offsetof(mpv_event, event_id) == 0 && offsetof(mpv_event, error) == 4 &&
+               offsetof(mpv_event, reply_userdata) == 8 && offsetof(mpv_event, data) == 16,
+               "event header ABI");
+_Static_assert(offsetof(mpv_event_start_file, playlist_entry_id) == 0, "start file ABI");
+_Static_assert(sizeof(mpv_end_file_reason) == 4 && offsetof(mpv_event_end_file, reason) == 0 &&
+               offsetof(mpv_event_end_file, error) == 4 &&
+               offsetof(mpv_event_end_file, playlist_entry_id) == 8, "end file ABI");
+_Static_assert(sizeof(mpv_render_frame_info) == 16 && offsetof(mpv_render_frame_info, flags) == 0 &&
+               offsetof(mpv_render_frame_info, target_time) == 8, "frame info ABI");
+
 int bmpv_reply(mpv_event *e, mpv_node *out) {
     if (e->error < 0 || !e->data) return 0;
     if (e->event_id == MPV_EVENT_COMMAND_REPLY) {
@@ -100,8 +111,8 @@ int bmpv_init(mpv_handle *h) {
     mpv_free(mode);
     if (!waits) return 0;
     for (int i = 0; i < 2000; ++i) {
-        if (mpv_get_property(h, "idle-active", MPV_FORMAT_FLAG, &idle) < 0 || idle)
-            break;
+        rc = mpv_get_property(h, "idle-active", MPV_FORMAT_FLAG, &idle);
+        if (rc < 0 || idle) return rc;
 #ifdef _WIN32
         Sleep(1);
 #else
@@ -109,7 +120,7 @@ int bmpv_init(mpv_handle *h) {
         else nanosleep(&(struct timespec){0, 1000000}, NULL);
 #endif
     }
-    return 0;
+    return MPV_ERROR_UNINITIALIZED;
 }
 
 resources *bmpv_new(mpv_handle *h) {
@@ -303,7 +314,7 @@ int bmpv_register(resources *r, const char *scheme, const void *data, size_t len
 
 int bmpv_feed(resources *r, const char *scheme, uint32_t capacity, feed **out) {
     if (!capacity) return MPV_ERROR_INVALID_PARAMETER;
-    feed *f = calloc(1, sizeof(*f) + capacity);
+    feed *f = calloc(1, sizeof(*f));
     if (!f) return MPV_ERROR_NOMEM;
 #ifdef _WIN32
     InitializeSRWLock(&f->mutex);
@@ -316,6 +327,12 @@ int bmpv_feed(resources *r, const char *scheme, uint32_t capacity, feed **out) {
         return MPV_ERROR_NOMEM;
     }
 #endif
+    f->data = malloc(capacity);
+    if (!f->data) {
+        f->refs = 1;
+        feed_release(f);
+        return MPV_ERROR_NOMEM;
+    }
     f->capacity = capacity;
     f->refs = 2;
     int rc = mpv_stream_cb_add_ro(r->mpv, scheme, f, feed_open);

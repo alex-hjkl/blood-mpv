@@ -45,7 +45,9 @@ blood run examples.config.main -- "$PWD/initial.conf" "$PWD/runtime.conf"
 
 # A consumer cannot drop a live player, use it after close, or bypass the wrapper.
 reject() {
-    printf 'namespace examples\npub fn main() fails { mpv.Error } { provide { mpv.Native } { %s } }\n' "$1" >misuse.blood
+    body=$1
+    if [ "$2" != service_wiring ]; then body="provide { mpv.Native } { $body }"; fi
+    printf 'namespace examples\npub fn main() fails { mpv.Error } { %s }\n' "$body" >misuse.blood
     if blood check >diagnostic 2>&1; then
         echo "Unexpectedly accepted $1" >&2
         exit 1
@@ -55,3 +57,11 @@ reject() {
 reject 'let p = mpv.Player.new()?' 'linear_not_consumed'
 reject 'let p = mpv.Player.new()?; mpv.Player.close(move p); p.stop()?' 'use_after_move'
 reject 'let _ = mpv.Native.create()' 'sealed_field_write'
+reject 'let p = mpv.Player.new()?; mpv.Player.close(move p); mpv.Player.close(move p)' 'use_after_move'
+producer='let p = mpv.Player.new()?; defer mpv.Player.close(move p); let f = p.register_feed("live", 16)?;'
+reject "$producer" 'linear_not_consumed'
+reject "$producer mpv.Feed.finish(move f); let _ = f.write([1u8])?" 'use_after_move'
+reject "$producer mpv.Feed.cancel(move f); mpv.Feed.cancel(move f)" 'use_after_move'
+reject 'let _ = mpv.Player {}' 'privacy_violation'
+reject 'let n = mpv.Node.Text("track"); let s = n.as_str(); let other = move n; let _ = s' 'live_view'
+reject 'let p = mpv.Player.new()?; mpv.Player.close(move p)' 'service_wiring'

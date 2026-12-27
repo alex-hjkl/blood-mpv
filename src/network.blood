@@ -31,10 +31,6 @@ priv fn validate_header(name: str, value: str) fails { Error } {
             _ => fail .InvalidArgument("invalid HTTP header name"),
         }
     }
-    // A final backslash would escape the separator before the next field.
-    if value.len() > 0 && std.text.byte(value, value.len() - 1) == 92 {
-        fail .InvalidArgument("HTTP header ends in backslash")
-    }
     for i in 0..value.len() {
         let b = std.text.byte(value, i)
         if (b < 32 && b != 9) || b == 127 { fail .InvalidArgument("invalid HTTP header value") }
@@ -58,7 +54,7 @@ priv fn validate_bearer(token: str) fails { Error } {
 
 priv fn configure_network(h: Handle, network: Network) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        let fields: Vec<str> = []
+        let fields: Vec<Node> = []
         let authorization = network.bearer_token is .Some(_)
         for (name, value) in network.headers {
             validate_header(name, value)?
@@ -66,20 +62,24 @@ priv fn configure_network(h: Handle, network: Network) needs { Native } fails { 
                 if authorization { fail .InvalidArgument("multiple Authorization headers") }
                 authorization = true
             }
-            let escaped = value.replace(",", "\\,")
-            fields.push("$name: $escaped")
+            fields.push(.Text("$name: $value"))
         }
         if network.bearer_token is .Some(token) {
             validate_bearer(token)?
-            fields.push("Authorization: Bearer $token")
+            fields.push(.Text("Authorization: Bearer $token"))
         }
         if fields.len() > 0 {
-            check(Native.option(h, c"http-header-fields", cstring(std.text.join(fields, ","))?))?
+            let n = input(.Array(fields))?
+            defer Native.input_free(n)
+            check(Native.option_node(h, c"http-header-fields", FORMAT_NODE, n))?
         }
         match network.cache {
             .Auto => {},
             .Off => check(Native.option(h, c"cache", c"no"))?,
-            .Memory => check(Native.option(h, c"cache", c"yes"))?,
+            .Memory => {
+                check(Native.option(h, c"cache", c"yes"))?
+                check(Native.option(h, c"cache-on-disk", c"no"))?
+            },
             .Disk { directory } => {
                 check(Native.option(h, c"cache", c"yes"))?
                 check(Native.option(h, c"cache-on-disk", c"yes"))?

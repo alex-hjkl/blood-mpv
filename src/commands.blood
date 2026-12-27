@@ -14,39 +14,39 @@ priv fn submit(p: Player, args: [view str], token: Option<u64>) needs { Native }
     provide { std.mem.Arena } {
         let argv = build_argv(args)?
         if token is .Some(id) {
-            check(Native.submit(p.handle, id, argv.view_of()))?
+            check(Native.submit(active_handle(p), id, argv.view_of()))?
         } else {
-            check(Native.command(p.handle, argv.view_of()))?
+            check(Native.command(active_handle(p), argv.view_of()))?
         }
     }
 }
 
 pub fn Player.abort_command(p: Player, token: u64) needs { Native } {
-    Native.abort(p.handle, token)
+    Native.abort(active_handle(p), token)
 }
 
 pub fn Player.set_property(p: Player, name: str, value: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.set(p.handle, cstring(name)?, cstring(value)?))?
+        check(Native.set(active_handle(p), cstring(name)?, cstring(value)?))?
     }
 }
 
 pub fn Player.get_async(p: Player, token: u64, name: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.get_async(p.handle, token, cstring(name)?, FORMAT_NODE))?
+        check(Native.get_async(active_handle(p), token, cstring(name)?, FORMAT_NODE))?
     }
 }
 
 pub fn Player.set_async(p: Player, token: u64, name: str, value: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
         let data = [cstring(value)?.as_ptr()]
-        check(Native.set_async(p.handle, token, cstring(name)?, FORMAT_STRING, data))?
+        check(Native.set_async(active_handle(p), token, cstring(name)?, FORMAT_STRING, data))?
     }
 }
 
 pub fn Player.request_logs(p: Player, level: str) needs { Native } fails { Error } {
     provide { std.mem.Arena } {
-        check(Native.logs(p.handle, cstring(level)?))?
+        check(Native.logs(active_handle(p), cstring(level)?))?
     }
 }
 
@@ -56,7 +56,7 @@ pub fn Player.command_result(p: Player, args: [view str]) -> Node needs { Native
     let n = Slot {}
     provide { std.mem.Arena } {
         let argv = build_argv(args)?
-        check(Native.command_ret(p.handle, argv.view_of(), mut n))?
+        check(Native.command_ret(active_handle(p), argv.view_of(), mut n))?
     }
     defer Native.release(mut n)
     decode(n, 0)?

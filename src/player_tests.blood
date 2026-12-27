@@ -7,6 +7,8 @@ priv fn silent() -> Player needs { Native } fails { Error } {
 }
 
 test "client ABI prefixes on 64-bit targets" {
+    assert std.mem.size_of<RawFrame>() == 16
+    assert std.mem.size_of<Slot>() == 16
     assert std.mem.size_of<Header>() == 24
     assert std.mem.size_of<Start>() == 8
     assert std.mem.size_of<End>() == 16
@@ -238,5 +240,18 @@ test "empty polling and numeric reads allocate no Blood heap storage after warmu
         }
         let after = std.perf.heap_allocs()
         assert after == before
+    }
+}
+
+test "immediate append leaves a new player idle" {
+    provide { Native } {
+        for _ in 0..16 {
+            let p = silent()?
+            defer Player.close(move p)
+            p.append(TRACK)?
+            assert p.playlist_count()? == 1
+            assert p.property("idle-active")? == .Some("yes")
+            assert p.playlist_index()? is .None
+        }
     }
 }

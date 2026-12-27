@@ -1,7 +1,7 @@
 namespace mpv
 
 pub linear struct Player {
-    priv handle: Handle
+    priv hook_sequence: u64 = 0
     priv resources: Handle
     priv clients: Vec<Connection>
     priv active: u64 = 0
@@ -32,8 +32,8 @@ pub struct EntryId { priv raw: i64 }
 @repr(transparent) @derive(Copy, Eq, Show)
 pub struct ClientId { priv raw: i64 }
 
-@repr(transparent) @derive(Copy, Eq, Show)
-pub struct HookId { priv raw: u64 }
+@derive(Copy, Eq, Show)
+pub struct HookId { priv raw: u64, priv sequence: u64 }
 
 pub fn EntryId.raw(id: EntryId) -> i64 { id.raw }
 pub fn ClientId.raw(id: ClientId) -> i64 { id.raw }
@@ -118,7 +118,7 @@ pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {
         .OpenGL => check(Native.renderer(resources, 1))?,
         .None => {},
     }
-    Player { handle: h, resources, clients: [Connection { handle: h, queue: resources }] }
+    Player { resources, clients: [Connection { handle: h, queue: resources }] }
 }
 
 pub fn Player.close(move p: Player) needs { Native } {
