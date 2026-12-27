@@ -33,7 +33,10 @@ jobs:
             sudo ln -s "$(brew --prefix mpv)/include/mpv" /usr/local/include/mpv
             sudo ln -s "$lib/libmpv.so" /usr/local/lib/libmpv.so
             echo "PKG_CONFIG_PATH=$lib/pkgconfig" >> "$GITHUB_ENV"
-            echo "LD_LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
+            # Some Blood test processes run without LD_LIBRARY_PATH.
+            echo "$lib" | sudo tee /etc/ld.so.conf.d/blood-mpv.conf
+            sudo ldconfig -X
+            ldconfig -p | grep 'libmpv.so.2'
           fi
       - run: blood check && blood lint
       - run: blood test --timeout 30

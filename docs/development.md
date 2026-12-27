@@ -6,17 +6,10 @@ the repository root. See the [CI workflow](../.github/workflows/ci.yml) for
 the macOS and Linux environments.
 
 On Linux, prefer a system development package with client API 2.6. Blood
-strips `CPATH` when compiling C sources. For Linuxbrew, expose the mpv headers
-and linker library in standard search directories. The CI runner uses these
-commands on a clean machine with no existing libmpv installation.
-
-```sh
-lib="$(brew --prefix mpv)/lib"
-sudo ln -s "$(brew --prefix mpv)/include/mpv" /usr/local/include/mpv
-sudo ln -s "$lib/libmpv.so" /usr/local/lib/libmpv.so
-export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export PKG_CONFIG_PATH="$lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-```
+strips `CPATH` during compilation and some tests run without `LD_LIBRARY_PATH`.
+Make sure the compiler can find `mpv/client.h`, the linker can find `libmpv.so`
+and `ldconfig -p` lists `libmpv.so.2`. See the CI workflow for Linuxbrew setup
+on a disposable runner.
 
 ## Quick checks
 
