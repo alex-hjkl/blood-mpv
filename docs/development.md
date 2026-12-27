@@ -5,14 +5,17 @@ tests also use Python 3, Git, pkg-config and a POSIX shell. Run commands from
 the repository root. See the [CI workflow](../.github/workflows/ci.yml) for
 the macOS and Linux environments.
 
-For Homebrew on Linux, expose the headers and libraries to the compiler and loader.
+On Linux, prefer a system development package with client API 2.6. Blood
+strips `CPATH` when compiling C sources. For Linuxbrew, expose the mpv headers
+and linker library in standard search directories. The CI runner uses these
+commands on a clean machine with no existing libmpv installation.
 
 ```sh
-prefix="$(brew --prefix mpv)"
-export CPATH="$prefix/include${CPATH:+:$CPATH}"
-export LIBRARY_PATH="$prefix/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+lib="$(brew --prefix mpv)/lib"
+sudo ln -s "$(brew --prefix mpv)/include/mpv" /usr/local/include/mpv
+sudo ln -s "$lib/libmpv.so" /usr/local/lib/libmpv.so
+export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PKG_CONFIG_PATH="$lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 ```
 
 ## Quick checks

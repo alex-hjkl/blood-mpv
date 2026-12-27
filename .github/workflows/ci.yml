@@ -29,9 +29,10 @@ jobs:
           lib="$(brew --prefix mpv)/lib"
           grep '^Version:' "$lib/pkgconfig/mpv.pc"
           if [ "$RUNNER_OS" = Linux ]; then
+            # Blood strips CPATH before compiling the native bridge.
+            sudo ln -s "$(brew --prefix mpv)/include/mpv" /usr/local/include/mpv
+            sudo ln -s "$lib/libmpv.so" /usr/local/lib/libmpv.so
             echo "PKG_CONFIG_PATH=$lib/pkgconfig" >> "$GITHUB_ENV"
-            echo "CPATH=$(brew --prefix mpv)/include" >> "$GITHUB_ENV"
-            echo "LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
             echo "LD_LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
           fi
       - run: blood check && blood lint
