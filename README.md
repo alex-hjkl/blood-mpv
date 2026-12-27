@@ -1,5 +1,7 @@
 # blood-mpv
 
+[![CI](https://github.com/alex-hjkl/blood-mpv/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alex-hjkl/blood-mpv/actions/workflows/ci.yml)
+
 Blood bindings for [libmpv](https://github.com/mpv-player/mpv). Play files and
 network streams, queue gapless audio, or render video into a pixel buffer or
 OpenGL framebuffer. A linear `mpv.Player` owns the native player and its event
@@ -29,11 +31,10 @@ blood run examples.play.main -- --silent 'fixtures/a ; b.wav' 'fixtures/a ; b.wa
 
 ## Add to a project
 
-Replace `OWNER` and `REVISION` with the repository owner and a Git tag or full
-commit SHA. The Blood package name is `mpv`. Commit the resulting `package.lock`.
+The Blood package name is `mpv`. Commit the resulting `package.lock`.
 
 ```sh
-blood pkg add github:OWNER/blood-mpv@REVISION --name mpv --allow-ffi
+blood pkg add github:alex-hjkl/blood-mpv@v0.1.0 --name mpv --allow-ffi
 ```
 
 For local development, put both packages in one workspace and use the
