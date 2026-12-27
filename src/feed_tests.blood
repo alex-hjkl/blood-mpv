@@ -59,3 +59,18 @@ test "cancel a blocked reader" {
         assert false
     }
 }
+
+test "feed writes and backpressure allocate no Blood heap storage after warmup" {
+    provide { Native } {
+        let p = silent()?
+        defer Player.close(move p)
+        let f = p.register_feed("bounded", 101)?
+        defer Feed.cancel(move f)
+        let bytes: [u8] = "x"
+        assert f.write(bytes)? == 1
+        let before = std.perf.heap_allocs()
+        for _ in 0..100 { assert f.write(bytes)? == 1 }
+        for _ in 0..100 { assert f.write(bytes)? == 0 }
+        assert std.perf.heap_allocs() == before
+    }
+}

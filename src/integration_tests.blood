@@ -33,6 +33,15 @@ test "embedded software rendering from a custom seekable stream" {
         }
         assert rendered
         p.report_swap()
+        let before = std.perf.heap_allocs()
+        for _ in 0..16 {
+            p.acknowledge_wakeup()
+            let _ = p.frame_pending()
+            let _ = p.frame_info()?
+            p.render(64, 64, mut pixels.view_of_mut())?
+            p.report_swap()
+        }
+        assert std.perf.heap_allocs() == before
         assert (try p.render_gl(0, 64, 64, false)) is .Err(_)
         let buffer = Vec.filled(4098, 0xdecafbadu32)
         for (w, h) in [(1u32, 1u32), (63, 24), (32, 64), (64, 64)] {

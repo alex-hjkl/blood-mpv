@@ -225,18 +225,29 @@ test "gapless configuration and independent players" {
     }
 }
 
-test "empty polling and numeric reads allocate no Blood heap storage after warmup" {
+priv fn read_controls(p: Player) needs { Native } fails { Error } {
+    let _ = p.position()?
+    let _ = p.duration()?
+    let _ = p.paused()?
+    let _ = p.muted()?
+    let _ = p.volume()?
+    let _ = p.speed()?
+    let _ = p.playlist_count()?
+    let _ = p.playlist_index()?
+}
+
+test "empty polling and scalar getters allocate no Blood heap storage after warmup" {
     provide { Native } {
         let p = silent()?
         defer Player.close(move p)
         p.load(TRACK)?
         await_restart(mut p)?
         while p.poll() is .Some(_) {}
-        let _ = p.position()?
+        read_controls(p)?
         let before = std.perf.heap_allocs()
         for _ in 0..100 {
             let _ = p.poll()
-            let _ = p.position()?
+            read_controls(p)?
         }
         let after = std.perf.heap_allocs()
         assert after == before

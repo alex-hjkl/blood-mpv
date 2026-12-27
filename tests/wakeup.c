@@ -76,7 +76,34 @@ static void check_feeds(resources *r) {
     info.close_fn(f);
 }
 
+// Check both pipe ends before another open can reuse their descriptor numbers.
+static void check_close(resources *r, void (*destroy)(resources *)) {
+    assert(r && bmpv_wakeup(r) >= 0);
+    int reader = r->pipefd[0], writer = r->pipefd[1];
+    assert(fcntl(reader, F_GETFD) >= 0 && fcntl(writer, F_GETFD) >= 0);
+    mpv_wakeup(r->mpv);
+    destroy(r);
+    assert(fcntl(reader, F_GETFD) == -1 && errno == EBADF);
+    assert(fcntl(writer, F_GETFD) == -1 && errno == EBADF);
+}
+
+static void check_repeated_cleanup(void) {
+    for (int i = 0; i < 8; ++i) {
+        mpv_handle *h = mpv_create();
+        assert(h && mpv_initialize(h) == 0);
+        resources *player = bmpv_new(h);
+        assert(player && bmpv_wakeup(player) >= 0);
+        for (int j = 0; j < 8; ++j) {
+            mpv_handle *client = mpv_create_client(h, NULL);
+            assert(client);
+            check_close(bmpv_new(client), bmpv_dispose_client);
+        }
+        check_close(player, bmpv_destroy);
+    }
+}
+
 int main(void) {
+    check_repeated_cleanup();
     mpv_handle *h = mpv_create();
     assert(h && mpv_initialize(h) == 0);
     resources *r = bmpv_new(h);
