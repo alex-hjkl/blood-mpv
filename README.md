@@ -34,7 +34,7 @@ blood run examples.play.main -- --silent 'fixtures/a ; b.wav' 'fixtures/a ; b.wa
 The Blood package name is `mpv`. Commit the resulting `package.lock`.
 
 ```sh
-blood pkg add github:alex-hjkl/blood-mpv@v0.1.0 --name mpv --allow-ffi
+blood pkg add github:alex-hjkl/blood-mpv@v0.2.0 --name mpv --allow-ffi
 ```
 
 For local development, put both packages in one workspace and use the
