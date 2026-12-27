@@ -1,39 +1,101 @@
-# Commands, events and embedded playback
+# Integrating libmpv
 
-All methods below use the same linear player and `mpv.Native` service.
-See the [asynchronous example](../examples/requests.blood) and the
-[headless rendering test](../src/integration_tests.blood).
+The examples use a player named `p` inside a function with
+`needs { mpv.Native } fails { mpv.Error }`. See the [complete player](../examples/play.blood)
+and [asynchronous example](../examples/requests.blood).
+
+## Ownership and startup
+
+Keep one owner on a playback worker. Send it commands and forward owned
+events to the UI. Synchronous commands and shutdown can block. Native callbacks
+stay in C. Keep the process numeric locale at `C`.
+
+By default the wrapper disables config loading, automatic user scripts and
+ytdl, and enables TLS peer verification. For explicit configuration, pass
+a trusted file in `Config.config_file` or call `p.load_config(path)?` at runtime.
+
+At startup, later settings take precedence. The wrapper loads the file,
+applies script, TLS and network settings, then `Config.options` (string pairs)
+and `Config.node_options` (typed pairs). It applies dedicated renderer,
+video, audio output, gapless, prefetch and pause settings last where applicable.
+Only accept trusted options and commands. Options can override TLS verification
+and commands such as `run` can start processes.
+
+On mpv 0.42, `open` consumes the initial `MPV_EVENT_IDLE` after playlist
+preparation so an immediate `append` leaves the playlist unselected. A start
+or shutdown event also ends the wait. Other events remain available to the
+root client. The wait allows two seconds and up to 1,024 buffered events.
+The idle event is deprecated upstream. Run the [append test](../tests/append.sh)
+when upgrading libmpv.
+
+## Events and identity
+
+`p.wait(timeout_ms)` and `p.poll()` require an exclusive borrow and return
+`Option<mpv.Event>`. Each event owns its data and survives the next wait.
+
+- Pair `.StartFile(id)` with `.EndFile { id, reason }`. Use the full `EntryId`
+  to distinguish repeated URLs across queue edits. Like `ClientId` and `HookId`,
+  it includes its player. The native `raw()` number can repeat.
+- A successful `load` can still end in `.Failed { code, message }`, even after
+  `.FileLoaded`. On `.Redirect`, refresh the playlist because the original
+  entry may have been replaced. The [queue example](../examples/play.blood)
+  assumes direct sources with stable entry IDs.
+- `.PlaybackRestart` can follow initial loading or a seek. Watch for
+  `.AudioReconfigured` and `.VideoReconfigured` when output formats change.
+- On `.QueueOverflow`, refresh state and discard outstanding assumptions about
+  requests. On `.Shutdown`, exit the loop and close. Unknown events become
+  `.Other(id)`.
+
+Call `p.observe(1, "metadata")?` and refresh on `.Changed(1)`. Use a distinct
+token per property. Notifications include an initial update and can coalesce.
+`p.observe_node(2, "pause")?` delivers `.Value { token, result }` snapshots
+or `.Changed(token)` when unavailable. `p.unobserve(token)?` removes all
+registrations with that token. Ignore stale events already queued.
 
 ## Commands and properties
 
-- `p.command(["playlist-move", "2", "0"])?` waits for command processing.
-  `p.command_result(["loadfile", "track.flac"])?` also returns a structured
-  result. Read the new ID with `result.field("playlist_entry_id")`.
-- `p.set_property("speed", "1.25")?` writes through mpv's string conversion.
-  `p.node("demuxer-cache-state")?` reads an owned structured value.
-- `Config.options` accepts a list of (option name, string value) pairs before
-  initialization. These are applied after network configuration and before
-  the dedicated video, audio output, gapless, prefetch and pause settings.
-  A later setting wins. Use trusted values only. Generic options can override
-  TLS and script policies. Commands such as `run` can start other processes.
+Pass arguments separately to `p.command(["playlist-move", "2", "0"])?`.
+For a structured result, use `p.command_result(["loadfile", "track.flac"])?`
+and read `result.field("playlist_entry_id")`.
 
-`Node` supports Null, Flag, Integer, Real, Text, Bytes, Array and Object.
-Objects are ordered vectors of key/value pairs. `field(name)` borrows the
-first matching field, `index(i)` borrows an array element safely, and
-`as_str()`, `as_i64()`, `as_f64()`, `as_bool()` extract typed leaves.
-Unrecognized formats become `Unsupported(format)`.
-Owned snapshots remain valid after further events, queue edits and player
-shutdown. Decoding rejects malformed UTF-8 and nesting beyond 64 levels.
-For large or frequently changing properties prefer individual subproperties.
+`p.set_property("speed", "1.25")?` uses mpv's string conversion.
+`p.node("demuxer-cache-state")?` reads an owned snapshot. Use individual
+subproperties for large or frequently changing values.
 
-`audio_devices()?` and `tracks()?` return typed `Vec<AudioDevice>` and
-`Vec<Track>` lists. Use `p.node("audio-device-list")?` or `p.node("track-list")?`
-if you need additional mpv-specific fields. Call
-`observe_node(42, "audio-device-list")?` to follow device changes.
-Pass `device.name` to `set_audio_device` and show `device.description` in UI.
-Changes to `audio-device` and `current-ao` can be observed separately.
+| Node variants | Access |
+| --- | --- |
+| `Object`, `Array` | `field(name)` borrows the first matching value in an ordered list of pairs. `index(i)` borrows an array element. |
+| `Text`, `Integer`, `Real`, `Flag` | `as_str()`, `as_i64()`, `as_f64()`, `as_bool()` return optional values. |
+| `Null`, `Bytes`, `Unsupported(format)` | Match the variant directly. |
+
+See mpv's [commands and properties](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/input.rst)
+and [options](https://github.com/mpv-player/mpv/blob/v0.42.0/DOCS/man/options.rst)
+for supported arguments and formats.
+
+## Typed inputs
+
+Use `set_node` and `set_node_async` to preserve the value type. Use
+`delete_property` for removable keys such as entries under `user-data`.
+`command_node` returns the command result. Its asynchronous counterpart
+`command_node_async(token, args)` returns a reply through the usual event queue.
+
+```blood
+p.set_node("user-data/ui", .Object([("visible", .Flag(true))]))?
+let _ = p.command_node(.Object([
+    ("_name", .Text("loadfile")),
+    ("url", .Text("track.flac")),
+]))?
+p.command_node_async(20, .Array([.Text("loadfile"), .Text("next.flac"), .Text("append")]))?
+```
+
+Use arrays for positional arguments and objects with `_name` for named
+arguments. Accepted types depend on the command or property. Strings and keys
+reject embedded NUL. Use `.Bytes` for binary data. Non-finite real values,
+unsupported formats and nesting deeper than 64 are rejected before submission.
 
 ## Nonblocking requests
+
+For a loaded, seekable track, submit independent requests with distinct tokens.
 
 ```blood
 p.command_async(10, ["seek", "30", "absolute+exact"])?
@@ -41,22 +103,13 @@ p.get_async(11, "volume")?
 p.set_async(12, "mute", "yes")?
 ```
 
-Submission can fail immediately. After successful submission, handle
-`.Reply { token, result }` with the same u64 token. Successful writes and
-commands without a return value yield `.Ok(.Null)`. Failures arrive as
-`.Err(error)`. Use a unique token per outstanding request. Replies may
-arrive out of order. Submit dependent operations after the relevant reply
-or playback event. Successful load submission or reply does not guarantee
-that the file opened. Handle `FileLoaded` and `EndFile` separately.
+Handle submission errors with `?`. Accepted requests return
+`.Reply { token, result }` in any order. Wait for the relevant reply or playback
+event before submitting dependent operations. Writes and commands without a
+return value yield `.Ok(.Null)`. Failures yield `.Err(error)`.
 
 `abort_command(token)` requests cancellation of matching abortable commands.
-It does not cancel property requests. Still drain their replies. After a
-queue overflow, discard outstanding assumptions and resynchronize state.
-
-`observe_node(token, name)?` requests `.Value { token, result }` snapshots.
-An unavailable value can produce `.Changed(token)` with no payload. Plain
-`observe` only requests invalidations and is cheaper for large properties.
-Both use `unobserve(token)?`.
+Property requests continue. Drain replies in both cases.
 
 `request_logs("warn")?` enables `.Log { prefix, level, text }`. Other levels
 include `error`, `info`, `debug` and `trace`. Use `"no"` to stop. Logs may
@@ -82,6 +135,58 @@ The callback never calls back into Blood or performs playback operations.
 Use one event consumer per player. Without an event loop, use bounded
 `wait` calls and check for frame updates regularly.
 
+## Clients, messages and hooks
+
+Save the root ID with `p.client_id()`. Add a client with
+`p.add_client("listener", .Strong)?` or `.Weak`, then switch with
+`p.select_client(id)?`. Check `p.client_name()?` for the assigned name.
+
+Clients share playback. Each has its own subscriptions, filters, tokens,
+log level and wakeup handle. Register each descriptor separately and select
+its client before draining. Frame notifications belong to the root.
+
+Unregister the descriptor before `p.remove_client(id)?`. Removing the selected
+client returns control to the root. Closing the player detaches all children.
+
+- `p.request_event(.Message, false)?` filters optional notifications for
+  the selected client. Script messages arrive as `.Message(args)`.
+- `p.add_hook(15, "on_load", 0)?` registers a hook for the client's lifetime.
+  On `.Hook { token, id, name }`, call `p.continue_hook(id)?` on that same
+  client exactly once, including on error paths. Keep the full `HookId` for
+  each invocation. Its native `raw()` value can repeat on the next load.
+  A pending hook can stall playback. Use a removable client for temporary hooks.
+- `p.last_event_name()?` distinguishes command, get and set replies.
+  `p.last_event_node()?` returns mpv's event map, including playlist insertion
+  details for redirects. Read both before polling that client again.
+  The resulting Blood values are owned.
+- `p.wait_async()` waits for requests without draining replies. Avoid blocking
+  when pending work depends on handling events. `p.wakeup()` signals a wait.
+  `p.time_ns()` reads the mpv clock. `p.osd_property("volume")?` formats
+  a property for display and returns None if mpv cannot format it.
+
+## Custom read-only protocols
+
+`p.register_memory("asset", bytes)?` registers one immutable byte sequence.
+Load it with `p.load("asset://track.wav")?`. The name after the scheme helps
+mpv identify the format. Every URL of that scheme reads the same content.
+Schemes start with a lowercase ASCII letter and may also contain digits
+and hyphens. Registration copies the bytes. Each open gets an independent
+seek cursor. A scheme cannot be replaced or removed until player shutdown.
+
+## Incremental sources
+
+`let feed = p.register_feed("live", 262144)?` creates a bounded buffer for
+one sequential open of `live://audio.wav`. Start writing before `.FileLoaded`.
+Opening the stream requires input.
+
+- `feed.write(bytes)?` returns the number of bytes accepted. Retry the unwritten
+  suffix later. Zero means the buffer is full. Keep servicing events.
+- Consume the producer on every exit. `mpv.Feed.finish(move feed)` drains buffered
+  bytes before EOF. `mpv.Feed.cancel(move feed)` interrupts a blocked read.
+- Cancellation, reader close or draining the final byte after finish releases
+  the buffer. A small registration remains until player shutdown. Shutdown
+  cancels reads, and further writes fail with `StreamClosed`.
+
 ## Software rendering
 
 Open with `renderer: .Software`. This selects the libmpv software Render
@@ -100,98 +205,8 @@ Reuse the pixel vector between frames. Dimensions must be 1 through 16384
 and the buffer must hold at least width × height u32 words. Rows are packed,
 top to bottom. Byte order in memory is B, G, R, unused. Ignore or overwrite
 the fourth byte before exporting pixels. Presentation timing, compositing
-and the UI belong to the caller. For a host-owned GPU context see OpenGL and presentation timing below.
-
-## Custom read-only protocols
-
-`p.register_memory("asset", bytes)?` registers one immutable byte sequence.
-Load it with `p.load("asset://track.wav")?`. The name after the scheme helps
-mpv identify the format. Every URL of that scheme reads the same content.
-Schemes start with a lowercase ASCII letter and may also contain digits
-and hyphens. Registration copies the bytes. Each open gets an independent
-seek cursor. A scheme cannot be replaced or removed until player shutdown.
-
-Use this for bounded in-memory media. For a changing collection of files
-use ordinary files or URLs. For live data see Incremental sources below. The bridge does not dispatch
-arbitrary Blood closures on decoder threads.
-
-## Typed inputs
-
-Use `set_node` and `set_node_async` to preserve the value type. Use
-`delete_property` for removable keys such as entries under `user-data`.
-`Config.node_options` applies typed options after the string options.
-`command_node` returns the command result. Its asynchronous counterpart
-`command_node_async(token, args)` returns a reply through the usual event queue.
-
-```blood
-p.set_node("user-data/ui", .Object([("visible", .Flag(true))]))?
-let result = p.command_node(.Object([
-    ("_name", .Text("loadfile")),
-    ("url", .Text("track.flac")),
-]))?
-p.command_node_async(20, .Array([.Text("seek"), .Real(5.0), .Text("relative")]))?
-```
-
-Use arrays for positional arguments and objects with `_name` for named
-arguments. Accepted types depend on the command or property. Strings and keys
-reject embedded NUL. Use `.Bytes` for binary data. Non-finite real values,
-unsupported formats and nesting deeper than 64 are rejected before submission.
-
-## Clients, messages and hooks
-
-A player owns its root client and all additional queues. Save `p.client_id()`
-before calling `p.add_client("listener", .Strong)?` or `.Weak`. Creation
-returns the new ID. Switch with `p.select_client(id)?`. Read the assigned
-name with `p.client_name()?` because mpv may adjust duplicate names.
-
-Playback is shared. Each client has its own subscriptions, event filters,
-request tokens, log level and wakeup handle. Register each descriptor with
-the event loop separately. Select the corresponding client before draining.
-The renderer, registered sources and frame notifications belong to the root.
-Selection is serialized by the player owner. This API does not expose
-independent native pointers for other threads. Remove the descriptor from
-the loop before `p.remove_client(id)?`. Removing the selected child selects
-the root. Closing the player detaches all children before terminating mpv.
-
-- `p.request_event(.Message, false)?` filters optional notifications for
-  the selected client. Script messages arrive as `.Message(args)`.
-- `p.add_hook(15, "on_load", 0)?` registers a hook for the client's lifetime.
-  On `.Hook { token, id, name }`, call `p.continue_hook(id)?` on that same
-  client exactly once, including on error paths. Keep the full `HookId` for
-  each invocation. Its native `raw()` value can repeat on the next load. A pending hook can stall
-  playback. Use a removable client for temporary hooks.
-- `p.last_event_name()?` distinguishes command, get and set replies.
-  `p.last_event_node()?` returns mpv's event map, including playlist insertion
-  details for redirects. Read both before polling that client again.
-  The resulting Blood values are owned.
-- `p.wait_async()` waits for requests without draining replies. Avoid blocking
-  when pending work depends on handling events. `p.wakeup()` signals a wait.
-  `p.time_ns()` reads the mpv clock. `p.osd_property("volume")?` formats
-  a property for display and returns None if mpv cannot format it.
-- Pass an absolute path via `Config.config_file` before initialization or
-  `p.load_config(path)?` at runtime. Only load trusted files. Dedicated
-  startup settings can override entries from the initial config file.
-
-## Incremental sources
-
-Use `let feed = p.register_feed("live", 262144)?` for one sequential open
-of `live://audio.wav`. The suffix identifies the format. Each scheme accepts
-one reader. For repeated opens or seeking use `register_memory` instead.
-
-The linear producer must end with `Feed.finish(move feed)` to drain buffered
-bytes and send EOF, or `Feed.cancel(move feed)` to interrupt the read.
-`feed.write(bytes)?` copies up to the available capacity and returns a byte
-count. Retain the remaining suffix and retry later. Zero means no space
-was available. Keep servicing events between retries. The decoder waits
-on a native condition variable and never calls Blood on a foreign thread.
-
-Finish or cancel on every error path. Do not wait for FileLoaded before
-feeding data, since opening requires input. The player also cancels pending
-reads on shutdown. A surviving producer then reports `StreamClosed`.
-Cancellation or reader close frees the buffer immediately. After finish,
-the buffer is freed as soon as the last byte is read, or immediately if
-already empty. Each scheme keeps a small registration until player shutdown,
-so avoid creating unbounded numbers of schemes on a long-lived player.
+and the UI belong to the caller. See the
+[headless rendering test](../src/integration_tests.blood).
 
 ## OpenGL and presentation timing
 
@@ -201,8 +216,7 @@ The bridge resolves GL functions from symbols visible to the process.
 It does not create a window, choose a context, or load a graphics driver.
 Use a libmpv build with OpenGL support. Keep the **same context current**
 on the render thread throughout creation, rendering and player shutdown.
-Do not enable both software and GL rendering. Windows GL and Direct3D
-integration are not exposed.
+Windows GL and Direct3D integration are unavailable.
 
 ```blood
 if p.frame_pending() {
@@ -222,10 +236,6 @@ a nonzero target is supplied. Inspect `redraw`, `repeated` and
 after each real swap. `p.set_icc_profile(bytes)?` forwards a profile to
 a supporting backend. Enable `icc-profile-auto` in the options to use it.
 Unsupported operations propagate native errors.
-
-On macOS, `sh tests/opengl.sh` creates a CGL context and renders a known
-image into a texture through the native bridge. Exit 77 means no suitable
-context was available.
 
 ## Resource limits
 
@@ -247,7 +257,7 @@ defer mpv.Player.close(move player)
   Feed capacity is bounded per buffer.
 - Each decoded Node tree gets a fresh budget. The root and each child count
   once. Payload bytes include UTF-8 map keys, strings and binary data.
-  The existing nesting limit of 64 still applies.
+  Decoding rejects invalid UTF-8 and nesting beyond 64 levels.
 - Exceeding a configured limit returns `Error.LimitExceeded`, including in
   `Reply` and `Value` results. A command may have run before decoding fails.
   Defaults impose no additional quotas. These bounds cover wrapper operations.

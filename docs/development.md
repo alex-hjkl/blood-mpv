@@ -1,0 +1,71 @@
+# Development
+
+Start with the [build requirements](../README.md#requirements). Integration
+tests also use Python 3, Git, pkg-config and a POSIX shell. Run commands from
+the repository root. See the [CI workflow](../.github/workflows/ci.yml) for
+the macOS and Linux environments.
+
+For Homebrew on Linux, expose the headers and libraries to the compiler and loader.
+
+```sh
+prefix="$(brew --prefix mpv)"
+export CPATH="$prefix/include${CPATH:+:$CPATH}"
+export LIBRARY_PATH="$prefix/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+```
+
+## Quick checks
+
+```sh
+export BLOOD_NO_VERDICT_CACHE=1
+blood check && blood lint
+blood test --timeout 30
+blood test --release --skip-tag fuzz --timeout 30
+blood test --tag fuzz --fuzz 500
+```
+
+Native tests use real libmpv. Blood 0.0.24 runs the mutable `std.Tape`
+fuzzer in the VM, so exclude `fuzz` from native-only runs.
+
+## Integration tests
+
+| Command | Checks |
+| --- | --- |
+| `sh tests/package.sh` | Install a local Git snapshot in a fresh consumer, check FFI permissions, compile documentation and reject invalid ownership or service use. |
+| `sh tests/append.sh` | Start eight processes with 128 players each and verify immediate append leaves the queue unselected. |
+| `sh tests/wakeup.sh` | Exercise concurrent reads, pipe saturation, descriptor cleanup and allocation failures in the C bridge. |
+| `python3 tests/stream.py` | Serve authenticated HTTP locally, including ranges, redirects, missing files and cancellation. |
+| `python3 tests/gapless.py` | Compare every PCM sample across two generated WAV files. |
+| `sh tests/opengl.sh` | Render offscreen on macOS. Exit 77 means no suitable context was available. |
+
+## Memory and concurrency
+
+```sh
+for mode in --asan --ubsan --tsan --guard --guard=underflow; do
+    blood test "$mode" --skip-tag fuzz --timeout 30 || exit 1
+done
+sh tests/wakeup.sh -fsanitize=address,undefined
+sh tests/wakeup.sh -fsanitize=thread
+```
+
+These flags instrument the test build. A prebuilt libmpv retains its original
+build settings.
+
+## Reproduce failures and run longer tests
+
+```sh
+export BLOOD_TEST_TIMEOUT_MS=120000
+blood test --tag model --seeds 64
+blood test --tag stress --seeds 128
+blood test --tag fuzz --fuzz 30s
+blood run examples.measure.main --release
+```
+
+Use `--seed N` for one model or stress case, or pass the reported token to
+`blood test --replay TOKEN`. The nightly and manual workflows run the longer
+campaign on both macOS and Linux.
+
+[measure](../examples/measure.blood) times polling, position, metadata and
+playlist reads on a paused track. Compare runs on the same machine. Allocation
+counts cover the current Blood thread only.

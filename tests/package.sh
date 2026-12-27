@@ -25,7 +25,7 @@ cp -R src package.blood workspace.blood examples "$tmp/library"
 )
 cp examples/inspect.blood "$tmp/app"
 cp 'fixtures/a ; b.wav' "$tmp/app/track.wav"
-awk '/^```blood$/ { code=1; next } /^```$/ { code=0 } code' README.md >"$tmp/app/demo.blood"
+python3 tests/docs.py "$tmp/app"
 cd "$tmp/app"
 echo 'Package { name: "examples", caps: [.Env, .Stdio] }' >package.blood
 blood pkg add "file://$tmp/library" --name mpv --tag v0.1.0 --allow-ffi
