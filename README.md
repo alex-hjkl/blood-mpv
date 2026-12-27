@@ -95,8 +95,8 @@ for libmpv and its dependencies.
 
 ## Rolling playback (0.2.0)
 
-Use the main branch or pin its commit for these APIs. The original load and
-append methods remain available.
+These APIs require v0.2.0 or later. The original load and append methods
+remain available.
 
 ```blood
 let first = player.load_with(url, mpv.LoadOptions { start: .Some(42.0) })?
