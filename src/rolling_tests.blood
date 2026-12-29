@@ -14,3 +14,21 @@ test "rolling queue ignores replaced entries and advances only once" {
     assert q.handle(.QueueOverflow) == .Failed
     assert q.handle(.EndFile { id: a, reason: .Eof }) == .Unchanged
 }
+
+test "rolling helpers preserve the successor on invalid input and reset only tracking" {
+    provide { Native } {
+        let p = Player.open(Config { paused: true, audio_output: .Some("null") })?
+        defer Player.close(move p)
+        let q = RollingQueue.new()
+        assert !q.is_active() && !q.has_next()
+        let source = "av://lavfi:anullsrc=d=1"
+        q.load(p, source, LoadOptions {})?
+        q.prepare_next(p, source)?
+        assert (try q.prepare_next(p, "")) is .Err(.InvalidArgument(_))
+        assert q.is_active() && q.has_next()
+        q.clear_next(p)?
+        assert !q.has_next() && p.playlist_count()? == 1
+        q.reset()
+        assert !q.is_active() && p.playlist_count()? == 1
+    }
+}

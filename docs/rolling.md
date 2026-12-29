@@ -7,12 +7,12 @@ events that arrive after a track has been replaced.
 let queue = mpv.RollingQueue.new()
 p.set_paused(true)?
 queue.load(p, "first.flac", mpv.LoadOptions {})?
-queue.prepare(p, .Some("second.flac"))?
+queue.prepare_next(p, "second.flac")?
 p.set_paused(false)?
 loop {
     let .Some(event) = p.wait(100) else { continue }
     match queue.handle(event) {
-        .Advanced => queue.prepare(p, .None)?
+        .Advanced => queue.clear_next(p)?
         .Ended => break
         .Failed => { p.stop()?; break }
         .Unchanged | .Started => {}

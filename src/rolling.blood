@@ -20,13 +20,30 @@ pub fn RollingQueue.load(mut q: RollingQueue, p: Player, source: str, options: L
 /// Replace the successor, or pass None to finish after the current entry.
 pub fn RollingQueue.prepare(mut q: RollingQueue, p: Player, next: Option<str>)
     needs { Native } fails { Error } {
+    if next is .Some(url) { q.prepare_next(p, url)? }
+    else { q.clear_next(p)? }
+}
+
+/// Borrow the URL for this call. Invalid input leaves the successor intact.
+pub fn RollingQueue.prepare_next(mut q: RollingQueue, p: Player, url: str)
+    needs { Native } fails { Error } {
+    if url.is_empty() || url.contains("\0") { fail .InvalidArgument("invalid source") }
+    q.clear_next(p)?
+    q.prepared = .Some(p.append_entry(url)?)
+}
+
+pub fn RollingQueue.clear_next(mut q: RollingQueue, p: Player) needs { Native } fails { Error } {
     let .Some(id) = q.current else { fail .InvalidArgument("no current entry") }
     if id.owner != p.owner { fail .InvalidArgument("different player") }
-    if next is .Some(url) && (url.is_empty() || url.contains("\0")) { fail .InvalidArgument("invalid source") }
     p.clear_queue()?
     q.prepared = .None
-    if next is .Some(url) { q.prepared = .Some(p.append_entry(url)?) }
 }
+
+pub fn RollingQueue.is_active(q: RollingQueue) -> bool { q.current.is_some() }
+pub fn RollingQueue.has_next(q: RollingQueue) -> bool { q.prepared.is_some() }
+
+/// Forget both tracked identities. This does not stop or edit the native playlist.
+pub fn RollingQueue.reset(mut q: RollingQueue) { q = RollingQueue.new() }
 
 /// Ignore late events from replaced entries. On failure the caller decides
 /// whether to stop the player or load another source.
