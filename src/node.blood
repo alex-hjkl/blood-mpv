@@ -65,8 +65,8 @@ priv fn decode_item(n: Slot, depth: u32, mut budget: Budget) -> Node needs { Nat
         FORMAT_INT64 => .Integer(Native.int(n)),
         FORMAT_DOUBLE => .Real(Native.real(n)),
         FORMAT_ARRAY => {
-            let items = Vec.new<Node>()
             let count = child_count(n, budget)?
+            let items = Vec.with_capacity<Node>(std.num.min(count, 1024u64))
             for i in 0..count {
                 let item = Slot {}
                 Native.child(n, i.to_i32(), mut item)
@@ -75,8 +75,8 @@ priv fn decode_item(n: Slot, depth: u32, mut budget: Budget) -> Node needs { Nat
             .Array(move items)
         },
         FORMAT_MAP => {
-            let fields = Vec.new<(str, Node)>()
             let count = child_count(n, budget)?
+            let fields = Vec.with_capacity<(str, Node)>(std.num.min(count, 1024u64))
             for i in 0..count {
                 let item = Slot {}
                 Native.child(n, i.to_i32(), mut item)

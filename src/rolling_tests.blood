@@ -1,0 +1,16 @@
+namespace mpv
+
+test "rolling queue ignores replaced entries and advances only once" {
+    let a = EntryId { owner: 1, raw: 1 }
+    let b = EntryId { owner: 1, raw: 2 }
+    let q = RollingQueue { current: .Some(a), prepared: .Some(b) }
+    assert q.handle(.EndFile { id: b, reason: .Stopped }) == .Unchanged
+    assert q.handle(.StartFile(a)) == .Started
+    assert q.handle(.EndFile { id: a, reason: .Eof }) == .Advanced
+    assert q.handle(.EndFile { id: a, reason: .Eof }) == .Unchanged
+    assert q.handle(.EndFile { id: b, reason: .Eof }) == .Ended
+    assert q.handle(.StartFile(b)) == .Unchanged
+    q = RollingQueue { current: .Some(a), prepared: .Some(b) }
+    assert q.handle(.QueueOverflow) == .Failed
+    assert q.handle(.EndFile { id: a, reason: .Eof }) == .Unchanged
+}

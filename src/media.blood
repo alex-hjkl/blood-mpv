@@ -86,7 +86,7 @@ pub fn Player.tracks(p: Player) -> Vec<Track> needs { Native } fails { Error } {
     for item in items {
         let .Some(id_node) = item.field("id") else { continue }
         let .Some(raw_id) = id_node.as_i64() else { continue }
-        if raw_id <= 0 { continue }
+        if raw_id <= 0 || raw_id > 4294967295i64 { continue }
         let kind: TrackKind = if item.field("type") is .Some(t) {
             match t.as_str() ?? "" {
                 "audio" => .Audio,

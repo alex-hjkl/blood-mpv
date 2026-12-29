@@ -34,7 +34,7 @@ blood run examples.play.main -- --silent 'fixtures/a ; b.wav' 'fixtures/a ; b.wa
 The Blood package name is `mpv`. Commit the resulting `package.lock`.
 
 ```sh
-blood pkg add github:alex-hjkl/blood-mpv@v0.2.1 --name mpv --allow-ffi
+blood pkg add github:alex-hjkl/blood-mpv@v0.3.0 --name mpv --allow-ffi
 ```
 
 For local development, put both packages in one workspace and use the
@@ -114,3 +114,11 @@ Subscribe with player.observe_playback(1, .Paused)? and match Event.Value
 by token. Paused and Buffering yield flags, Position and Duration are seconds,
 and Volume is a percentage. Handle unavailable values during transitions.
 Use player.unobserve(1)? to unsubscribe.
+
+## RollingQueue (0.3.0)
+
+Create one `mpv.RollingQueue {}` per player. Call `queue.load(player, url, options)?`
+and `queue.prepare(player, .Some(next_url))?` while paused. Pass every event to
+`queue.handle(event)` in order. On `.Advanced`, prepare the next successor.
+Use `.None` to clear it. On `.Failed`, stop or reload the player.
+The queue tracks playlist identities and leaves event polling, pause and seek to the caller.

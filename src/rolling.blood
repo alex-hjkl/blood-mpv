@@ -1,0 +1,49 @@
+namespace mpv
+
+/// One current entry and at most one prepared successor. Use one queue per
+/// player and feed it events in order. Other observers can inspect the same events.
+@derive(Copy)
+pub struct RollingQueue {
+    priv current: Option<EntryId> = .None
+    priv prepared: Option<EntryId> = .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum Transition { Unchanged, Started, Advanced, Ended, Failed }
+
+pub fn RollingQueue.load(mut q: RollingQueue, p: Player, source: str, options: LoadOptions)
+    needs { Native } fails { Error } {
+    let id = p.load_with(source, options)?
+    q = RollingQueue { current: .Some(id) }
+}
+
+/// Replace the successor, or pass None to finish after the current entry.
+pub fn RollingQueue.prepare(mut q: RollingQueue, p: Player, next: Option<str>)
+    needs { Native } fails { Error } {
+    let .Some(id) = q.current else { fail .InvalidArgument("no current entry") }
+    if id.owner != p.owner { fail .InvalidArgument("different player") }
+    if next is .Some(url) && (url.is_empty() || url.contains("\0")) { fail .InvalidArgument("invalid source") }
+    p.clear_queue()?
+    q.prepared = .None
+    if next is .Some(url) { q.prepared = .Some(p.append_entry(url)?) }
+}
+
+/// Ignore late events from replaced entries. On failure the caller decides
+/// whether to stop the player or load another source.
+pub fn RollingQueue.handle(mut q: RollingQueue, event: Event) -> Transition {
+    match event {
+        .StartFile(id) if q.current == .Some(id) => .Started
+        .EndFile { id, reason } if q.current == .Some(id) => {
+            if reason is .Eof {
+                q.current = q.prepared
+                q.prepared = .None
+                if q.current.is_some() { .Advanced } else { .Ended }
+            } else {
+                q = RollingQueue {}
+                .Failed
+            }
+        }
+        .Shutdown | .QueueOverflow => { q = RollingQueue {}; .Failed }
+        _ => .Unchanged
+    }
+}
