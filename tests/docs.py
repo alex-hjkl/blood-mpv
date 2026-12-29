@@ -9,14 +9,8 @@ def snippets(path):
 
 
 app = Path(sys.argv[1])
-demo, queue = snippets(Path("README.md"))
+demo, = snippets(Path("README.md"))
 (app / "demo.blood").write_text(demo)
-(app / "readme_queue.blood").write_text(
-    "namespace examples.guides\n"
-    "pub fn readme_queue(mut player: mpv.Player, url: str, next_url: str) "
-    "needs { mpv.Native } fails { mpv.Error } {\n"
-    f"{queue}}}\n"
-)
 for guide in Path("docs").glob("*.md"):
     for index, code in enumerate(snippets(guide)):
         # Check each fragment in isolation with only the documented inputs.
