@@ -117,7 +117,7 @@ Use player.unobserve(1)? to unsubscribe.
 
 ## RollingQueue (0.3.0)
 
-Create one `mpv.RollingQueue {}` per player. Call `queue.load(player, url, options)?`
+Create one `mpv.RollingQueue.new()` per player. Call `queue.load(player, url, options)?`
 and `queue.prepare(player, .Some(next_url))?` while paused. Pass every event to
 `queue.handle(event)` in order. On `.Advanced`, prepare the next successor.
 Use `.None` to clear it. On `.Failed`, stop or reload the player.

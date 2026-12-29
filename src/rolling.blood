@@ -47,3 +47,5 @@ pub fn RollingQueue.handle(mut q: RollingQueue, event: Event) -> Transition {
         _ => .Unchanged
     }
 }
+
+pub fn RollingQueue.new() -> RollingQueue { RollingQueue {} }
