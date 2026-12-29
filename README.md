@@ -9,7 +9,7 @@ queues. The package has no Blood dependencies.
 
 ## Requirements
 
-- [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
+- [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26)
 - [mpv 0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)
   with headers and a shared library (client API 2.6)
 - A 64-bit target and a C11 compiler. Blood builds the native bridge automatically.
@@ -34,7 +34,7 @@ blood run examples.play.main -- --silent 'fixtures/a ; b.wav' 'fixtures/a ; b.wa
 The Blood package name is `mpv`. Commit the resulting `package.lock`.
 
 ```sh
-blood pkg add github:alex-hjkl/blood-mpv@v0.2.0 --name mpv --allow-ffi
+blood pkg add github:alex-hjkl/blood-mpv@v0.2.1 --name mpv --allow-ffi
 ```
 
 For local development, put both packages in one workspace and use the

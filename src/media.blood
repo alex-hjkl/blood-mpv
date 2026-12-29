@@ -72,9 +72,7 @@ pub fn Player.audio_devices(p: Player) -> Vec<AudioDevice> needs { Native } fail
 }
 
 priv fn optional_field_str(n: Node, key: str) -> Option<str> {
-    let .Some(field) = n.field(key) else { return .None }
-    let .Some(text) = field.as_str() else { return .None }
-    .Some(text.to_owned())
+    n.field(key)?.as_str().cloned()
 }
 
 priv fn flag_field(n: Node, key: str) -> bool {
