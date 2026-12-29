@@ -1,5 +1,7 @@
 # blood-mpv
 
+[![BloodPkg](https://bloodpkg.org/badge/alex-hjkl/blood-mpv.svg)](https://bloodpkg.org/pkg/alex-hjkl/blood-mpv/)
+
 [![CI](https://github.com/alex-hjkl/blood-mpv/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alex-hjkl/blood-mpv/actions/workflows/ci.yml)
 
 Blood bindings for [libmpv](https://github.com/mpv-player/mpv). Play files and
