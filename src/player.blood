@@ -79,7 +79,17 @@ priv fn cstring(value: str) -> std.ffi.CStr needs { std.mem.Arena } fails { Erro
 priv fn yes_no(value: bool) -> std.ffi.CStr { if value { c"yes" } else { c"no" } }
 
 pub fn Player.new() -> Player needs { Native } fails { Error } {
+    Player.open_audio()?
+}
+
+/// Audio-only playback. Config already disables video by default.
+pub fn Player.open_audio() -> Player needs { Native } fails { Error } {
     Player.open(Config {})?
+}
+
+/// Decode audio without opening an output device.
+pub fn Player.open_silent(paused: bool = false) -> Player needs { Native } fails { Error } {
+    Player.open(Config { audio_output: .Some("null"), paused })?
 }
 
 pub fn Player.open(config: Config) -> Player needs { Native } fails { Error } {

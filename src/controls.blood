@@ -136,3 +136,37 @@ pub fn Player.observe_playback(p: Player, token: u64, property: PlaybackProperty
     }
     p.observe_node(token, name)?
 }
+
+/// Holds the caller's distinct token for one observed property on one client.
+@derive(Copy)
+pub struct PlaybackWatch { priv token: u64, priv property: PlaybackProperty }
+
+@derive(Copy, Show)
+pub enum PlaybackValue {
+    Position(f64)
+    Duration(f64)
+    Paused(bool)
+    Volume(f64)
+    Buffering(bool)
+    Unavailable
+}
+
+pub fn Player.watch_playback(p: Player, token: u64, property: PlaybackProperty) -> PlaybackWatch
+    needs { Native } fails { Error } {
+    p.observe_playback(token, property)?
+    PlaybackWatch { token, property }
+}
+
+/// None means unrelated. Inspect the original Event.Value for native error details.
+pub fn PlaybackWatch.read(w: PlaybackWatch, event: Event) -> Option<PlaybackValue> {
+    let .Value { token, result } = event else { return .None }
+    if token != w.token { return .None }
+    let .Ok(node) = result else { return .Some(.Unavailable) }
+    match w.property {
+        .Position => if node is .Real(n) { .Some(.Position(n)) } else { .Some(.Unavailable) }
+        .Duration => if node is .Real(n) { .Some(.Duration(n)) } else { .Some(.Unavailable) }
+        .Volume => if node is .Real(n) { .Some(.Volume(n)) } else { .Some(.Unavailable) }
+        .Paused => if node is .Flag(b) { .Some(.Paused(b)) } else { .Some(.Unavailable) }
+        .Buffering => if node is .Flag(b) { .Some(.Buffering(b)) } else { .Some(.Unavailable) }
+    }
+}

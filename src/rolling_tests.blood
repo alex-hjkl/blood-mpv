@@ -17,7 +17,7 @@ test "rolling queue ignores replaced entries and advances only once" {
 
 test "rolling helpers preserve the successor on invalid input and reset only tracking" {
     provide { Native } {
-        let p = Player.open(Config { paused: true, audio_output: .Some("null") })?
+        let p = Player.open_silent(true)?
         defer Player.close(move p)
         let q = RollingQueue.new()
         assert !q.is_active() && !q.has_next()

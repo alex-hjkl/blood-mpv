@@ -143,10 +143,18 @@ test "load options and rolling playlist preserve native entry identities" {
         let third = p.replace_next(TRACK)?
         assert third != second && third == p.entry_id(1)?
         assert first == p.entry_id(0)? && p.playlist_count()? == 2
-        p.observe_playback(55, .Paused)?
+        let watch = p.watch_playback(55, .Paused)?
         for _ in 0..50 {
-            if p.wait(50) is .Some(.Value { token: 55, result: .Ok(.Flag(true)) }) { return }
+            if p.wait(50) is .Some(ev) && watch.read(ev) is .Some(.Paused(true)) { return }
         }
         assert false
     }
+}
+
+test "playback watch distinguishes unrelated and unavailable events" {
+    let watch = PlaybackWatch { token: 41, property: .Position }
+    assert watch.read(.Value { token: 42, result: .Ok(.Real(7.5)) }).is_none()
+    assert watch.read(.Value { token: 41, result: .Ok(.Null) }) is .Some(.Unavailable)
+    let .Some(.Position(seconds)) = watch.read(.Value { token: 41, result: .Ok(.Real(7.5)) }) else { assert false; return }
+    assert seconds == 7.5
 }
