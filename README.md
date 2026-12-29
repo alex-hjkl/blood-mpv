@@ -88,6 +88,19 @@ playlists. Keep credentials and signed URLs out of logs.
   [rendering](docs/integration.md#software-rendering) and [resource limits](docs/integration.md#resource-limits).
 - [Development](docs/development.md) covers setup, tests, sanitizers and benchmarks.
 
+## Contributor commands
+
+With [just](https://just.systems), Python 3 and the build prerequisites installed,
+run `just setup` to fetch pinned packages and diagnose the environment. Run
+`just check`, `just test`, `just dev`, `just bench` or `just ci`. Use
+`just test -k TEXT` and `just test --failed` for short feedback loops.
+A sibling still-blood checkout can run `just test-local` against saved edits.
+
+For a release, run `just bump X.Y.Z`, review and commit the manifest and README,
+then run `just release-check`. On clean main, `just release` repeats verification,
+pushes main and the matching tag together, and publishes GitHub release notes
+using the authenticated GitHub CLI.
+
 ## License
 
 [MIT](LICENSE) covers the bindings. See [mpv's licensing terms](https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright)
@@ -122,3 +135,9 @@ and `queue.prepare(player, .Some(next_url))?` while paused. Pass every event to
 `queue.handle(event)` in order. On `.Advanced`, prepare the next successor.
 Use `.None` to clear it. On `.Failed`, stop or reload the player.
 The queue tracks playlist identities and leaves event polling, pause and seek to the caller.
+
+
+On the development branch, `queue.prepare_next(player, url)?` borrows the URL
+and `queue.clear_next(player)?` removes the successor. `is_active()` and
+`has_next()` inspect tracked entries. `reset()` forgets both without changing
+the native playlist. See the [compiled example](docs/rolling.md).

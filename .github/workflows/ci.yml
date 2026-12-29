@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   test:
     strategy:
@@ -23,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c
+      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3.1.0
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
       - name: Install libmpv
         run: |
@@ -39,30 +44,25 @@ jobs:
             sudo ldconfig -X
             ldconfig -p | grep 'libmpv.so.2'
           fi
-      - run: blood check && blood lint
-      - run: blood test --timeout 30
-      - run: blood test --release --skip-tag fuzz --timeout 30
-      - run: blood test --tag fuzz --fuzz 500
+      - run: just ci
       - name: Native memory and concurrency checks
-        if: runner.os == 'macOS'
-        run: |
-          for mode in --asan --ubsan --tsan --guard --guard=underflow; do
-            blood test "$mode" --skip-tag fuzz --timeout 30
-          done
-          sh tests/wakeup.sh -fsanitize=address,undefined
-          sh tests/wakeup.sh -fsanitize=thread
+        if: runner.os == 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: just sanitize
       - name: Offscreen OpenGL rendering
         if: runner.os == 'macOS'
         run: sh tests/opengl.sh || test "$?" -eq 77
-      - run: sh tests/append.sh
-      - run: sh tests/wakeup.sh
-      - run: python3 tests/stream.py
-      - run: python3 tests/gapless.py
-      - run: sh tests/package.sh
       - name: Extended model, teardown, fuzz and performance runs
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           blood test --tag model --seeds 64
           blood test --tag stress --seeds 128
           blood test --tag fuzz --fuzz 30s
-          blood run examples.measure.main --release
+      - name: Record benchmark results
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        shell: bash
+        run: just bench 2>&1 | tee benchmarks.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        with:
+          name: benchmarks-${{ runner.os }}
+          path: benchmarks.txt
