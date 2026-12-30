@@ -50,13 +50,12 @@ and `queue.prepare(player, .Some(next_url))?` while paused. Pass every event to
 Use `.None` to clear it. On `.Failed`, stop or reload the player.
 The queue tracks playlist identities and leaves event polling, pause and seek to the caller.
 
-
-On the development branch, `queue.prepare_next(player, url)?` borrows the URL
+`queue.prepare_next(player, url)?` borrows the URL
 and `queue.clear_next(player)?` removes the successor. `is_active()` and
 `has_next()` inspect tracked entries. `reset()` forgets both without changing
 the native playlist.
 
-## Observing playback on the development branch
+## Typed playback observations
 
 `Player.open_audio()?` uses the ordinary audio defaults. For a test with no
 output device use `Player.open_silent()?` or pass `true` to start paused.
